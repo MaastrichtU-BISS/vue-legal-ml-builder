@@ -26,7 +26,10 @@ tagged `vX.Y.Z`.
   other items clears an error about the last choice, and once the item on
   screen moves on (a label saved, or a Skip) the cost is worked out again, so
   Start never sends an old sample. Start is gone while the workspace saves or
-  skips, until the next item is on screen.
+  skips, until the next item is on screen, and Start itself reads the items
+  left again: if they changed since the cost was worked out (a label saved, a
+  Skip, an AI label accepted in Check), it sends nothing and asks for the cost
+  again.
 
 ## [0.18.0] - 2026-11-27
 

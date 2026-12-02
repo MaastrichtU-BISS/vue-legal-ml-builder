@@ -396,6 +396,21 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     wrapper.unmount()
   })
 
+  it('sends nothing on Start when the next items changed since the cost was worked out, and asks for it again', async () => {
+    const listAnnotationTasks = vi.fn().mockResolvedValue(scored)
+    const { adapter, wrapper } = await nextN(2, { listAnnotationTasks })
+    expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ['p1', 'p3'])
+
+    // p1 left the queue meanwhile (accepted in Check, labelled or skipped).
+    listAnnotationTasks.mockResolvedValue(scored.filter((t) => t.id !== 'p1'))
+    await click(wrapper, 'Start labelling 2 items')
+
+    expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
+    expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('says it in the singular for the next 1 item', async () => {
     const { adapter, wrapper } = await nextN(1, { listLlmSuggestions: suggestionList(() => [answered('p1')]) })
 
@@ -1248,6 +1263,9 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     // Skip pressed: until the next item is on screen, Start is gone.
     await wrapper.setProps({ busy: true })
     await flushPromises()
+    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    // Nor does a cost worked out meanwhile bring it back.
+    await click(shown, 'Work out the cost')
     expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
 
     // The skip went through but the next item didn't load: the item on screen
