@@ -387,6 +387,15 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     wrapper.unmount()
   })
 
+  it('drops the error about the last choice once the choice changes', async () => {
+    const { wrapper } = await nextN(2, { listLlmSuggestions: suggestionList(() => [answered('p1'), answered('p3')]) })
+    expect(alerts(wrapper).join(' ')).toContain('Choose more items')
+
+    await wrapper.find('input[type="number"]').setValue(3)
+    expect(alerts(wrapper).join(' ')).not.toContain('Choose more items')
+    wrapper.unmount()
+  })
+
   it('says it in the singular for the next 1 item', async () => {
     const { adapter, wrapper } = await nextN(1, { listLlmSuggestions: suggestionList(() => [answered('p1')]) })
 

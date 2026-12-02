@@ -794,12 +794,20 @@ function loadRest(): Promise<boolean> {
  * item) only when the adapter can't list them. */
 async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (!props.adapter.listAnnotationTasks) return undefined
-  if (!(await loadRest()) || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
+  let reading = loadRest()
+  let read = await reading
+  // A read started meanwhile (a label saved) decides: its list is the newer one.
+  while (reading !== restReading) {
+    reading = restReading
+    read = await reading
+  }
+  if (!read || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
   const open = labellable.value ?? restTasks.value
   if (scope.count === null) return open.map((t) => t.id)
   const sample = restTasks.value.slice(0, scope.count)
   const ids = sample.filter((t) => open.includes(t)).map((t) => t.id)
-  if (sample.length && !ids.length) {
+  // With nothing left for the AI at all, the empty estimate says so, as for every item.
+  if (sample.length && !ids.length && open.length) {
     throw new Error(
       sample.length === 1
         ? "The next item already has the AI's answer, so it won't label it again. Choose more items."
@@ -807,6 +815,12 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
     )
   }
   return ids
+}
+
+/** Another choice of items: the estimate, and an error about the last choice, go. */
+function changeRest() {
+  llm.clearEstimate()
+  restError.value = null
 }
 
 /** Nothing is sent: the server counts the tokens. */
@@ -1152,7 +1166,7 @@ watch([stepView, showing], async ([next, state]) => {
             :busy="restBusy"
             :error="restError"
             @estimate="estimateRest"
-            @change="llm.clearEstimate"
+            @change="changeRest"
             @start="startRest"
             @carry-on="carryOn"
             @review="reviewKept"

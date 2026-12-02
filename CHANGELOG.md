@@ -22,7 +22,8 @@ tagged `vX.Y.Z`.
   it won't label them again. Choose more items."). N now goes up to every
   item still to label. If the items left can't be read when the cost is
   worked out, the step says "Couldn't read the items still to label. Try
-  again." instead of estimating every pending item or an old list.
+  again." instead of estimating every pending item or an old list. Choosing
+  other items clears an error about the last choice.
 
 ## [0.18.0] - 2026-11-27
 
