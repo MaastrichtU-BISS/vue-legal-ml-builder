@@ -11,6 +11,43 @@ tagged `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Do the rest's "Only the next N items" is the next N the annotation view
+  serves** (BAIGLE #242). The sample is the first N items still to label in
+  queue order; the estimate and the job get those of them the AI hasn't
+  answered yet (from the model and prompt version in use), not N items
+  further on. When the AI already answered all N, no estimate is asked for
+  and the step says so ("The next 2 items already have the AI's answer, so
+  it won't label them again. Choose more items."). N now goes up to every
+  item still to label. If the items left can't be read when the cost is
+  worked out, the step says "Couldn't read the items still to label. Try
+  again." instead of estimating every pending item or an old list. Choosing
+  other items clears an error about the last choice, and once the item on
+  screen moves on (a label saved, or a Skip) the cost is worked out again, so
+  Start never sends an old sample. Start is gone while the workspace saves or
+  skips, until the next item is on screen, and Start itself reads the items
+  left again: if they changed since the cost was worked out (a label saved, a
+  Skip, an AI label accepted in Check, also one landing while Start reads),
+  it sends nothing and asks for the cost again. While the guide shows, the
+  workspace follows the Model-led loop itself and loads the queue's new first
+  item when a round reorders it, so the item on screen is the first of the
+  next N (not with `hideAnnotation`), and when an LLM seed ends completed,
+  provider-limited or out of budget (each puts what it labelled first). When
+  the guide reads the items left and the item on screen is one of them but not
+  the first, or no item is on screen while items wait, it sends nothing, says
+  so, then has the view load the first, and asks for the cost again. A Model-led
+  round landing over a skipped item under review leaves it on screen.
+  `useAnnotation.loadNext` keeps only the latest reply; an item saved or
+  skipped leaves the screen at once, and the latest load puts up the next. When
+  that load fails, the workspace says so and offers Try again (and Back to the
+  queue for held-back items) instead of empty states counted from before; it
+  returns `loadFailed`. A failure
+  from a session left behind (another Dataset, a stop) doesn't show.
+  `useActiveLearning` returns `stop`; a stop, an unmount or another Dataset
+  starts a new session, whose replies and polls alone count, so a late reply
+  starts no polling and a late poll never stops a newer one.
+
 ## [0.18.0] - 2026-11-27
 
 ### Added

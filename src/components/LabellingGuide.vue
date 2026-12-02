@@ -63,7 +63,7 @@ const props = defineProps<{
   currentTaskId?: Id | null
   /** The item on screen is kept aside to test the model. */
   currentHoldout?: boolean
-  /** The workspace is saving a label. */
+  /** The workspace is saving a label, skipping, or loading an item. */
   busy?: boolean
   /** Where Ready to train's Create model opens. */
   createModelHref?: string
@@ -78,6 +78,8 @@ const emit = defineEmits<{
   (e: 'descriptions', descriptions: Record<string, string>): void
   (e: 'suggestions', suggestions: LlmSuggestion[]): void
   (e: 'labelled'): void
+  /** The item on screen is no longer the queue's first: load it again. */
+  (e: 'requeue'): void
   /** The step on screen, so the workspace leaves Try it's suggestion to the guide. */
   (e: 'step', step: GuideStepKey): void
   /** Try it: the student accepted the suggestion, or picked their own label over it. */
@@ -755,57 +757,179 @@ watch(() => llm.job.value, (job) => {
 })
 
 let restAsked = 0
+/** The latest read of what is left, so a read overtaken by a newer one
+ * resolves with that one's outcome. */
+let restReading: Promise<boolean> = Promise.resolve(false)
 /** Reads what is left: the items still to label and every suggestion on
- * them. A failed read leaves the last one; unknown, the AI is assumed able to
- * label what is left. */
-async function loadRest(): Promise<void> {
+ * them. Resolves whether the latest read worked. A failed read leaves the last
+ * one; unknown, the AI is assumed able to label what is left. */
+function loadRest(): Promise<boolean> {
   const { listAnnotationTasks, listLlmSuggestions } = props.adapter
-  if (!listAnnotationTasks) return
+  if (!listAnnotationTasks) return Promise.resolve(false)
   const asking = ++restAsked
-  try {
-    const [tasks, all] = await Promise.all([
-      listAnnotationTasks(props.projectId, { status: 'pending', datasetId: props.datasetId }),
-      listLlmSuggestions ? listLlmSuggestions(props.datasetId) : Promise.resolve(null),
-    ])
-    if (asking !== restAsked) return
-    restTasks.value = queueOrder(tasks.filter((t) => !t.is_holdout))
-    restSuggestions.value = all
-  } catch {
-    // The last read stands until the next one.
-  } finally {
-    if (asking === restAsked) restRead.value = true
-  }
+  restReading = (async () => {
+    try {
+      const [tasks, all] = await Promise.all([
+        listAnnotationTasks(props.projectId, { status: 'pending', datasetId: props.datasetId }),
+        listLlmSuggestions ? listLlmSuggestions(props.datasetId) : Promise.resolve(null),
+      ])
+      if (asking !== restAsked) return restReading
+      restTasks.value = queueOrder(tasks.filter((t) => !t.is_holdout))
+      restSuggestions.value = all
+      return true
+    } catch {
+      // The last read stands until the next one.
+      return asking === restAsked ? false : restReading
+    } finally {
+      if (asking === restAsked) restRead.value = true
+    }
+  })()
+  return restReading
 }
 
-/** The items the AI is asked to label: those it can still label, every one or
- * the next `scope.count` in queue order. Always named, so the estimate and the
- * job leave out items that already have its answer. Undefined (every pending
+/** The items the AI is asked to label. Every item: those it can still label.
+ * The next `scope.count`: the next ones the annotation view serves (queue
+ * order), less those that already have its answer, which the server would
+ * skip and the estimate must not count. Read afresh each time: a failed read
+ * throws rather than fall back to an old list or to every pending item, and so
+ * does a sample the AI has already answered in full. Undefined (every pending
  * item) only when the adapter can't list them. */
+const REQUEUED = 'The order of the items changed, so the next item is shown again. Work out the cost again.'
+/** Set when the items left show the item on screen isn't the queue's first. */
+let requeueWanted = false
+
 async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (!props.adapter.listAnnotationTasks) return undefined
-  await loadRest()
-  const items = labellable.value ?? restTasks.value
-  if (!items) return undefined
-  return (scope.count === null ? items : items.slice(0, scope.count)).map((t) => t.id)
+  let reading = loadRest()
+  let read = await reading
+  // An overtaken read already resolves with the newer one; this catches a read
+  // started (a label saved) after ours resolved: its list is the newer one.
+  while (reading !== restReading) {
+    reading = restReading
+    read = await reading
+  }
+  if (!read || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
+  // The item on screen is the queue's first, or the queue moved on (a rescore,
+  // a reply arriving late, a Skip whose next item didn't load): the caller has
+  // the view load the first, once its own message shows. Not for held-back
+  // items, nor while a save or Skip is under way (the list may predate it).
+  const onScreen = props.currentTaskId
+  const first = restTasks.value[0]
+  if (!props.busy && !props.currentHoldout && first && (onScreen == null || (first.id !== onScreen && restTasks.value.some((t) => t.id === onScreen)))) {
+    requeueWanted = true
+    throw new Error(REQUEUED)
+  }
+  const open = labellable.value ?? restTasks.value
+  if (scope.count === null) return open.map((t) => t.id)
+  const sample = restTasks.value.slice(0, scope.count)
+  const ids = sample.filter((t) => open.includes(t)).map((t) => t.id)
+  // With nothing left for the AI at all, the empty estimate says so, as for every item.
+  if (sample.length && !ids.length && open.length) {
+    throw new Error(
+      sample.length === 1
+        ? "The next item already has the AI's answer, so it won't label it again. Choose more items."
+        : `The next ${count(sample.length, 'item')} already have the AI's answer, so it won't label them again. Choose more items.`,
+    )
+  }
+  return ids
 }
+
+// The item on screen moved on (a label saved, or a Skip): the estimate's items
+// may no longer be the next ones the view serves, so it is worked out again.
+watch(() => props.currentTaskId, (next, previous) => {
+  if (next === previous || step.value !== 'rest') return
+  if (restBusy.value) movedDuringStart = true
+  else llm.clearEstimate()
+})
+// While the workspace saves a label or skips (and loads the next item), the
+// next items are changing: no Start on the old ones, and an estimate worked
+// out meanwhile, or left by a save whose next item failed to load, goes too.
+watch(() => !!props.busy, () => {
+  if (step.value !== 'rest') return
+  // Once Start is on its way, Start checks the items itself.
+  if (restBusy.value) movedDuringStart = true
+  else llm.clearEstimate()
+})
+
+/** Another choice of items: the estimate, and an error about the last choice, go. */
+function changeRest() {
+  llm.clearEstimate()
+  restError.value = null
+}
+
+/** The choice and the items the latest estimate was worked out for: Start
+ * checks they are still the ones to label. */
+let estimated: { scope: RestScope; ids: Id[] | undefined } | null = null
+let estimatesAsked = 0
+/** A save or Skip in the workspace while Start checks the items. */
+let movedDuringStart = false
 
 /** Nothing is sent: the server counts the tokens. */
 async function estimateRest(scope: RestScope) {
   restEstimating.value = true
   restError.value = null
   restNotice.value = ''
+  const asked = ++estimatesAsked
+  estimated = null
+  requeueWanted = false
   try {
+    const sample = async () => {
+      const ids = await restIds(scope)
+      if (asked === estimatesAsked) estimated = { scope, ids }
+      return ids
+    }
     // An estimate left behind (cleared or asked again) leaves the error alone.
-    if (await llm.estimateJob(props.datasetId, () => restIds(scope))) restError.value = llm.error.value
+    const current = await llm.estimateJob(props.datasetId, sample)
+    if (current) restError.value = llm.error.value
+    // Only once the message shows: the reload moves the item on screen.
+    if (current && requeueWanted && asked === estimatesAsked) emit('requeue')
   } finally {
     restEstimating.value = false
   }
 }
 
+const sameIds = (a: Id[] | undefined, b: Id[] | undefined) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((id, i) => String(id) === String(b[i])))
+
+/** Starts the job on the items estimated, once they are still the ones the
+ * choice names: a label saved, a Skip or a Check since then changes the next
+ * items, and Start then asks for the cost again rather than send old ones. */
 async function startRest() {
+  if (props.busy) return
   restBusy.value = true
   restError.value = null
+  movedDuringStart = false
+  const onScreen = props.currentTaskId
   try {
+    const sample = estimated
+    if (sample) {
+      let now: Id[] | undefined
+      requeueWanted = false
+      try {
+        now = await restIds(sample.scope)
+      } catch (err) {
+        llm.clearEstimate()
+        // A save or Skip meanwhile explains it: the view has moved on already.
+        if (props.busy || movedDuringStart || props.currentTaskId !== onScreen) {
+          restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
+          return
+        }
+        restError.value = err instanceof Error ? err.message : "Couldn't read the items still to label. Try again."
+        if (requeueWanted) emit('requeue')
+        return
+      }
+      // Nothing left for the AI: the step says so itself.
+      if (now && !now.length) {
+        llm.clearEstimate()
+        return
+      }
+      // A save or Skip meanwhile moves the queue on, even when the read came first.
+      if (props.busy || movedDuringStart || props.currentTaskId !== onScreen || !sameIds(now, sample.ids)) {
+        llm.clearEstimate()
+        restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
+        return
+      }
+    }
     await llm.startJob(props.datasetId)
     if (llm.error.value) restError.value = llm.error.value
     else if (llm.jobId.value) writeGuideJob(props.datasetId, llm.jobId.value)
@@ -1123,7 +1247,7 @@ watch([stepView, showing], async ([next, state]) => {
             :labellable="labellable ? labellable.length : null"
             :can-finish="canFinish"
             :can-choose="!!adapter.listAnnotationTasks"
-            :estimate="llm.estimate.value"
+            :estimate="busy && !restBusy ? null : llm.estimate.value"
             :job="llm.job.value"
             :ai-labels="aiLabels.length"
             :try-waiting="tryWaiting"
@@ -1132,7 +1256,7 @@ watch([stepView, showing], async ([next, state]) => {
             :busy="restBusy"
             :error="restError"
             @estimate="estimateRest"
-            @change="llm.clearEstimate"
+            @change="changeRest"
             @start="startRest"
             @carry-on="carryOn"
             @review="reviewKept"

@@ -42,6 +42,51 @@ describe('AnnotationWorkspace hideAnnotation flag', () => {
   })
 })
 
+describe('AnnotationWorkspace hideAnnotation with a Dataset (BAIGLE #242)', () => {
+  it("reads no Model-led loop and loads no item, though a guide and a loop would be offered", async () => {
+    const adapter = createTestAdapter({
+      getNextAnnotationTask: vi.fn().mockResolvedValue({ task: null, stats: { total: 10, annotated: 3, percentage: 30 } }),
+      getLlmStatus: vi.fn(),
+      getActiveLearningState: vi.fn().mockResolvedValue({ active: false }),
+      getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+    })
+    const wrapper = mount(AnnotationWorkspace, { props: { adapter, projectId: 'p1', datasetId: 'ds-1', hideAnnotation: true } })
+    await flushPromises()
+
+    expect(wrapper.text()).toBe('')
+    expect(adapter.getActiveLearningState).not.toHaveBeenCalled()
+    expect(adapter.getNextAnnotationTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('AnnotationWorkspace when the next item fails to load (BAIGLE #242)', () => {
+  it('offers to try again instead of the empty states, whose counts are from before', async () => {
+    const getNextAnnotationTask = vi.fn()
+      .mockResolvedValueOnce({
+        task: { id: 't1', dataset_id: 'ds-1', item_index: 0, text: 'Clause 4.2 limits liability.', status: 'pending', created_at: '', updated_at: '' },
+        stats: { total: 10, annotated: 3, percentage: 30 },
+      })
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValue({
+        task: { id: 't2', dataset_id: 'ds-1', item_index: 1, text: 'Clause 5 sets the term.', status: 'pending', created_at: '', updated_at: '' },
+        stats: { total: 10, annotated: 3, percentage: 30 },
+      })
+    const adapter = createTestAdapter({ getNextAnnotationTask, skipAnnotation: vi.fn().mockResolvedValue({}) })
+    const wrapper = mount(AnnotationWorkspace, { props: { adapter, projectId: 'p1' }, attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Skip')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain("The next item didn't load.")
+    expect(wrapper.text()).not.toContain('Review skipped items')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Try again')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Clause 5 sets the term.')
+    wrapper.unmount()
+  })
+})
+
 describe('VueLegalMlBuilderPlugin hideAnnotation option', () => {
   it('keeps annotation visible when the option is omitted', async () => {
     const adapter = annotatingAdapter()

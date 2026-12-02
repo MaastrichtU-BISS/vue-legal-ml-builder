@@ -21,6 +21,7 @@ import {
   type GuidePreference,
   type GuideStepKey,
 } from '../annotation/guide'
+import { useActiveLearning } from '../composables/useActiveLearning'
 import { useAnnotation } from '../composables/useAnnotation'
 import { taskTypeLabel } from './modelCatalogData'
 import ActiveLearningPanel from './ActiveLearningPanel.vue'
@@ -63,7 +64,7 @@ const injectedHide = inject<boolean>('vmlb:hideAnnotation', false)
 const adapter = computed(() => props.adapter ?? injectedAdapter)
 const hidden = computed(() => props.hideAnnotation ?? injectedHide)
 const {
-  task, stats, isLoading, isSubmitting, error, holdout,
+  task, stats, isLoading, isSubmitting, loadFailed, error, holdout,
   loadNext, saveAssignment, skip, confirmSuggestion, reviewSkipped, setHoldout,
 } = useAnnotation(adapter.value as MLAdapter)
 
@@ -141,6 +142,27 @@ const guidePreference = ref<GuidePreference>(null)
 const guideStepKey = ref<GuideStepKey | null>(null)
 const guideOpen = ref(false)
 const showGuide = computed(() => guideAvailable.value && guideOpen.value)
+
+// With the guide shown, the loop panel (and its watch on the Model's rounds) is
+// hidden, but a round still reorders the queue: follow it here and load the
+// queue's first item when it lands, so the item on screen is the first of Do
+// the rest's next N items (BAIGLE #242).
+const guideLoop = adapter.value?.getActiveLearningState
+  ? useActiveLearning(adapter.value, inject<number>('vmlb:pollInterval', 3000), () => {
+      // The loop is followed only while the guide shows (see below); never when hidden.
+      // Not over a skipped item under review: a reload would drop it unanswered.
+      if (!hidden.value && task.value?.status !== 'skipped') void reload()
+    })
+  : null
+const followedLoop = computed(() => (!hidden.value && showGuide.value && showLoop.value && props.datasetId ? props.datasetId : null))
+watch(followedLoop, (id) => {
+  if (id) void guideLoop?.refresh(id)
+  else guideLoop?.stop()
+}, { immediate: true })
+// A saved label can set a round off: read the loop again, as the panel does.
+watch(labelsVersion, () => {
+  if (followedLoop.value) void guideLoop?.refreshCounts(followedLoop.value)
+})
 /** Each label's sentence, shown beside the labels while labelling. */
 const labelDescriptions = ref<Record<string, string>>({})
 const describedLabels = computed(() =>
@@ -430,7 +452,7 @@ async function onLabelHoldout() {
       :labels-version="labelsVersion"
       :current-task-id="task?.id ?? null"
       :current-holdout="holdout || !!task?.is_holdout"
-      :busy="isSubmitting"
+      :busy="isSubmitting || isLoading"
       :create-model-href="createModelHref"
       @hide="setGuide(false)"
       @loaded="onGuideLoaded"
@@ -438,6 +460,7 @@ async function onLabelHoldout() {
       @descriptions="labelDescriptions = $event"
       @suggestions="suggestions = $event"
       @labelled="onLlmLabelled"
+      @requeue="reload"
       @step="guideStepKey = $event"
       @answer="onGuideAnswer"
       @skip="onSkip"
@@ -548,6 +571,12 @@ async function onLabelHoldout() {
       </p>
     </template>
 
+    <!-- Before the empty states: their counts are from before the failed load. -->
+    <div v-else-if="loadFailed" class="vmlb-empty">
+      <p>The next item didn't load.</p>
+      <button class="vmlb-btn-primary" @click="reload">Try again</button>
+      <button v-if="holdout" class="vmlb-btn-tertiary" @click="setHoldout(false, projectId, datasetId)">Back to the queue</button>
+    </div>
     <div v-else-if="screenState === ANNOTATION_STATE.FINISHED" class="vmlb-empty">
       <Icon name="check" size="2rem" class="vmlb-empty-icon" />
       <p class="vmlb-empty-title">Every item has a label</p>
