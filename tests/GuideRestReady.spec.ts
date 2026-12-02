@@ -1346,6 +1346,35 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     wrapper.unmount()
   })
 
+  it('leaves the item on screen to the workspace while it loads one: no requeue, no error (BAIGLE #242)', async () => {
+    const adapter = createTestAdapter({
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      listAnnotationTasks: vi.fn().mockResolvedValue(Array.from({ length: 28 }, (_, i) => pendingTask(i))),
+      ...llmMethods({ getLlmAgreement: vi.fn().mockResolvedValue(passed) }),
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate({ tasks: 2 })),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: 'p0', busy: false,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = wrapper as unknown as Wrapper
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    // A Skip went through and the next item is loading: nothing on screen yet.
+    await wrapper.setProps({ currentTaskId: null, busy: true })
+    await click(shown, 'Work out the cost')
+
+    expect(wrapper.emitted('requeue')).toBeUndefined()
+    expect(alerts(shown).join(' ')).not.toContain('The order of the items changed')
+    wrapper.unmount()
+  })
+
   it('moves focus back to the title after the last item of Check 10', async () => {
     const { wrapper } = await mounted({ overrides: { listLlmSuggestions: vi.fn().mockResolvedValue([aiLabel(0), aiLabel(1)]) } })
 

@@ -63,7 +63,7 @@ const props = defineProps<{
   currentTaskId?: Id | null
   /** The item on screen is kept aside to test the model. */
   currentHoldout?: boolean
-  /** The workspace is saving a label or skipping, until the next item loads. */
+  /** The workspace is saving a label, skipping, or loading an item. */
   busy?: boolean
   /** Where Ready to train's Create model opens. */
   createModelHref?: string

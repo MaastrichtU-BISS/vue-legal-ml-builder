@@ -452,7 +452,7 @@ async function onLabelHoldout() {
       :labels-version="labelsVersion"
       :current-task-id="task?.id ?? null"
       :current-holdout="holdout || !!task?.is_holdout"
-      :busy="isSubmitting"
+      :busy="isSubmitting || isLoading"
       :create-model-href="createModelHref"
       @hide="setGuide(false)"
       @loaded="onGuideLoaded"
