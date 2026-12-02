@@ -166,6 +166,7 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     return run(datasetId, async () => {
       await adapter.deleteLlmKey!()
       await loadStatus(datasetId)
+      putAsideProviderChange()
       notice.value = 'Your key is deleted.'
     }, 'Failed to delete your key')
   }
