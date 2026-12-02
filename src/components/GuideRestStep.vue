@@ -53,7 +53,9 @@ const emit = defineEmits<{
 /** The items the AI would label: those it can still label, when known. */
 const toLabel = computed(() => props.labellable ?? props.pending)
 const scope = ref<'all' | 'next'>('all')
-const nextCount = ref(Math.min(50, Math.max(toLabel.value ?? 50, 1)))
+/** The next N are the next N items the annotation view serves, answered by
+ * the AI or not, so N goes up to every item still to label. */
+const nextCount = ref(Math.min(50, Math.max(props.pending ?? 50, 1)))
 const chosen = computed<RestScope>(() => ({ count: scope.value === 'next' ? Math.max(1, Math.floor(nextCount.value || 1)) : null }))
 watch([scope, nextCount], () => emit('change'))
 
@@ -153,7 +155,7 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
         </label>
         <div v-if="canChoose && scope === 'next'" class="vmlb-field vmlb-guide-count-field">
           <label for="vmlb-guide-next-count">How many items</label>
-          <input id="vmlb-guide-next-count" v-model.number="nextCount" class="vmlb-guide-input" type="number" min="1" :max="toLabel ?? undefined" />
+          <input id="vmlb-guide-next-count" v-model.number="nextCount" class="vmlb-guide-input" type="number" min="1" :max="pending ?? undefined" />
         </div>
       </fieldset>
 

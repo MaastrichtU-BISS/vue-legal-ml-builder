@@ -755,38 +755,58 @@ watch(() => llm.job.value, (job) => {
 })
 
 let restAsked = 0
+/** The latest read of what is left, so a read overtaken by a newer one
+ * resolves with that one's outcome. */
+let restReading: Promise<boolean> = Promise.resolve(false)
 /** Reads what is left: the items still to label and every suggestion on
- * them. A failed read leaves the last one; unknown, the AI is assumed able to
- * label what is left. */
-async function loadRest(): Promise<void> {
+ * them. Resolves whether the latest read worked. A failed read leaves the last
+ * one; unknown, the AI is assumed able to label what is left. */
+function loadRest(): Promise<boolean> {
   const { listAnnotationTasks, listLlmSuggestions } = props.adapter
-  if (!listAnnotationTasks) return
+  if (!listAnnotationTasks) return Promise.resolve(false)
   const asking = ++restAsked
-  try {
-    const [tasks, all] = await Promise.all([
-      listAnnotationTasks(props.projectId, { status: 'pending', datasetId: props.datasetId }),
-      listLlmSuggestions ? listLlmSuggestions(props.datasetId) : Promise.resolve(null),
-    ])
-    if (asking !== restAsked) return
-    restTasks.value = queueOrder(tasks.filter((t) => !t.is_holdout))
-    restSuggestions.value = all
-  } catch {
-    // The last read stands until the next one.
-  } finally {
-    if (asking === restAsked) restRead.value = true
-  }
+  restReading = (async () => {
+    try {
+      const [tasks, all] = await Promise.all([
+        listAnnotationTasks(props.projectId, { status: 'pending', datasetId: props.datasetId }),
+        listLlmSuggestions ? listLlmSuggestions(props.datasetId) : Promise.resolve(null),
+      ])
+      if (asking !== restAsked) return restReading
+      restTasks.value = queueOrder(tasks.filter((t) => !t.is_holdout))
+      restSuggestions.value = all
+      return true
+    } catch {
+      // The last read stands until the next one.
+      return asking === restAsked ? false : restReading
+    } finally {
+      if (asking === restAsked) restRead.value = true
+    }
+  })()
+  return restReading
 }
 
-/** The items the AI is asked to label: those it can still label, every one or
- * the next `scope.count` in queue order. Always named, so the estimate and the
- * job leave out items that already have its answer. Undefined (every pending
+/** The items the AI is asked to label. Every item: those it can still label.
+ * The next `scope.count`: the next ones the annotation view serves (queue
+ * order), less those that already have its answer, which the server would
+ * skip and the estimate must not count. Read afresh each time: a failed read
+ * throws rather than fall back to an old list or to every pending item, and so
+ * does a sample the AI has already answered in full. Undefined (every pending
  * item) only when the adapter can't list them. */
 async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (!props.adapter.listAnnotationTasks) return undefined
-  await loadRest()
-  const items = labellable.value ?? restTasks.value
-  if (!items) return undefined
-  return (scope.count === null ? items : items.slice(0, scope.count)).map((t) => t.id)
+  if (!(await loadRest()) || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
+  const open = labellable.value ?? restTasks.value
+  if (scope.count === null) return open.map((t) => t.id)
+  const sample = restTasks.value.slice(0, scope.count)
+  const ids = sample.filter((t) => open.includes(t)).map((t) => t.id)
+  if (sample.length && !ids.length) {
+    throw new Error(
+      sample.length === 1
+        ? "The next item already has the AI's answer, so it won't label it again. Choose more items."
+        : `The next ${count(sample.length, 'item')} already have the AI's answer, so it won't label them again. Choose more items.`,
+    )
+  }
+  return ids
 }
 
 /** Nothing is sent: the server counts the tokens. */

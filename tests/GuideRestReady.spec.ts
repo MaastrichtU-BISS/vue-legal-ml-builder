@@ -4,6 +4,7 @@ import AnnotationWorkspace from '../src/components/AnnotationWorkspace.vue'
 import LabellingGuide from '../src/components/LabellingGuide.vue'
 import { AnnotatorView } from 'legal-annotation-kit'
 import type { AnnotationStats, AnnotationTask, LlmEstimate, LlmJob, LlmSuggestion, MLAdapter } from '../src/types'
+import { queueOrder } from '../src/annotation/llmAssist'
 import { createTestAdapter } from './testAdapter'
 import { llmAgreement, llmMethods, llmStatus, llmSuggestion, refusal } from './fixtures/llm'
 
@@ -333,6 +334,100 @@ describe('step 5, Do the rest: a free model on the shared key (BAIGLE #225 counc
   })
 })
 
+describe('step 5, Do the rest: the next N items are the next N the queue serves (BAIGLE #242)', () => {
+  // Row order p0..p3, but the queue serves the best score first: p1, p3, p2, p0.
+  const scored = [0.1, 0.9, 0.5, 0.7].map((score, i) => ({ ...pendingTask(i), score }))
+  const served = queueOrder(scored).map((t) => t.id)
+  /** An answer the AI already gave from the model and prompt in use, then rejected. */
+  const answered = (id: string) => llmSuggestion({ id: `s-${id}`, task_id: id, status: 'rejected' })
+
+  async function nextN(n: number, overrides: Partial<MLAdapter>) {
+    const mountedGuide = await mounted({
+      stats: { total: 16, annotated: 12, percentage: 75 },
+      overrides: {
+        listAnnotationTasks: vi.fn().mockResolvedValue(scored),
+        estimateLlmAnnotation: vi.fn(async (_datasetId: string, taskIds?: string[]) => estimate({ tasks: taskIds?.length ?? 4 })),
+        startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate: estimate({ tasks: 1 }) }),
+        ...overrides,
+      },
+    })
+    await mountedGuide.wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await mountedGuide.wrapper.find('input[type="number"]').setValue(n)
+    await click(mountedGuide.wrapper, 'Work out the cost')
+    return mountedGuide
+  }
+
+  it('sends the first N items in the order the queue serves them', async () => {
+    expect(served).toEqual(['p1', 'p3', 'p2', 'p0'])
+    const { adapter, wrapper } = await nextN(2, {})
+
+    expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', served.slice(0, 2))
+    wrapper.unmount()
+  })
+
+  it('leaves out of the estimate and the job the items of those N the AI already answered, never the items after them', async () => {
+    const { adapter, wrapper } = await nextN(2, { listLlmSuggestions: suggestionList(() => [answered('p1')]) })
+
+    // N counts the items served, answered or not: up to all 4 still to label.
+    expect(wrapper.find('input[type="number"]').attributes('max')).toBe('4')
+    // The next 2 served are p1 and p3; p1 already has the AI's answer.
+    expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ['p3'])
+    await click(wrapper, 'Start labelling 1 item')
+    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'])
+    wrapper.unmount()
+  })
+
+  it('asks for no estimate when the AI already answered on all of the next N, and says so', async () => {
+    const { adapter, wrapper } = await nextN(2, { listLlmSuggestions: suggestionList(() => [answered('p1'), answered('p3')]) })
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain("The next 2 items already have the AI's answer, so it won't label them again. Choose more items.")
+    // Still choosing: the items after them can still go to the AI.
+    expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('says it in the singular for the next 1 item', async () => {
+    const { adapter, wrapper } = await nextN(1, { listLlmSuggestions: suggestionList(() => [answered('p1')]) })
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain("The next item already has the AI's answer, so it won't label it again. Choose more items.")
+    wrapper.unmount()
+  })
+
+  it('asks for no estimate, rather than one for every item, when the items left cannot be read', async () => {
+    const { adapter, wrapper } = await mounted({
+      overrides: {
+        listAnnotationTasks: vi.fn().mockRejectedValue(new Error('Network down')),
+        estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate()),
+      },
+    })
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    await click(wrapper, 'Work out the cost')
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain("Couldn't read the items still to label. Try again.")
+    wrapper.unmount()
+  })
+
+  it('asks for no estimate on the last list read when reading it again fails', async () => {
+    const listAnnotationTasks = vi.fn().mockResolvedValue(scored)
+    const { adapter, wrapper } = await mounted({
+      stats: { total: 16, annotated: 12, percentage: 75 },
+      overrides: { listAnnotationTasks, estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate()) },
+    })
+    listAnnotationTasks.mockRejectedValue(new Error('Network down'))
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    await click(wrapper, 'Work out the cost')
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain("Couldn't read the items still to label. Try again.")
+    wrapper.unmount()
+  })
+})
+
 describe('step 5, Do the rest: the running job', () => {
   it('starts the job on the items estimated and shows its progress in the polite live region', async () => {
     const running: LlmJob = { status: 'running', total: 28, done: 12, created: 12 }
@@ -559,11 +654,12 @@ describe('step 5, Do the rest: when the AI has finished', () => {
     expect(button(wrapper, 'Start labelling 16 items')).toBeDefined()
     expect(button(wrapper, 'Accept 12 AI labels')).toBeUndefined()
 
-    // The next 5 are the next 5 it hasn't labelled, not the 5 it already did.
+    // The next 15 are the next 15 the queue serves: the AI labels only the 3
+    // of them it hasn't labelled, not 15 items further on (BAIGLE #242).
     await wrapper.find('input[type="radio"][value="next"]').setValue(true)
-    await wrapper.find('input[type="number"]').setValue(5)
+    await wrapper.find('input[type="number"]').setValue(15)
     await click(wrapper, 'Work out the cost')
-    expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ids(12, 17))
+    expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ids(12, 15))
     wrapper.unmount()
   })
 
@@ -1178,8 +1274,9 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
       },
     })
 
+    // The next 2 served are the item from Try it and p1: only p1 goes to the AI.
     await wrapper.find('input[type="radio"][value="next"]').setValue(true)
-    await wrapper.find('input[type="number"]').setValue(1)
+    await wrapper.find('input[type="number"]').setValue(2)
     await flushPromises()
     await click(wrapper, 'Work out the cost')
     await click(wrapper, 'Start labelling 1 item')

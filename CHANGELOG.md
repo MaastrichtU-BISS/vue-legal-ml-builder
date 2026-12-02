@@ -11,6 +11,19 @@ tagged `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Do the rest's "Only the next N items" is the next N the annotation view
+  serves** (BAIGLE #242). The sample is the first N items still to label in
+  queue order; the estimate and the job get those of them the AI hasn't
+  answered yet (from the model and prompt version in use), not N items
+  further on. When the AI already answered all N, no estimate is asked for
+  and the step says so ("The next 2 items already have the AI's answer, so
+  it won't label them again. Choose more items."). N now goes up to every
+  item still to label. If the items left can't be read when the cost is
+  worked out, the step says "Couldn't read the items still to label. Try
+  again." instead of estimating every pending item or an old list.
+
 ## [0.18.0] - 2026-11-27
 
 ### Added
