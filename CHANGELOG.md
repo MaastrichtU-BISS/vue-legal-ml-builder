@@ -32,9 +32,14 @@ tagged `vX.Y.Z`.
   it sends nothing and asks for the cost again. While the guide shows, the
   workspace follows the Model-led loop itself and loads the queue's new first
   item when a round reorders it, so the item on screen is the first of the
-  next N (not with `hideAnnotation`). `useActiveLearning` returns `stop`,
-  which, like unmounting, also drops a read still on its way, so it starts no
-  polling; a poll for another Dataset stops itself.
+  next N (not with `hideAnnotation`), and when an LLM seed ends completed,
+  provider-limited or out of budget (each puts what it labelled first). When
+  the guide reads the items left and the item on screen is one of them but not
+  the first, it sends nothing, has the view load the first, and asks for the
+  cost again. `useAnnotation.loadNext` keeps only the latest reply.
+  `useActiveLearning` returns `stop`; a stop, an unmount or another Dataset
+  starts a new session, whose replies and polls alone count, so a late reply
+  starts no polling and a late poll never stops a newer one.
 
 ## [0.18.0] - 2026-11-27
 

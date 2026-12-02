@@ -23,12 +23,40 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
   let loop: PollLoop | null = null
   /** The Dataset on screen. A reply about any other is dropped. */
   let currentId: Id | null = null
+  /** Bumped by a new Dataset and by `stop`: a reply or a poll from an earlier
+   * session is dropped, even for the same Dataset, and starts no polling. */
+  let session = 0
 
   const activeLoop = computed(() => (state.value?.active ? state.value : null))
 
   function stopPolling() {
     loop?.stop()
     loop = null
+  }
+
+  /** Follows `datasetId`, in a new session when it is another Dataset. */
+  function adopt(datasetId: Id): number {
+    if (datasetId !== currentId) {
+      stopPolling()
+      currentId = datasetId
+      session += 1
+    }
+    return session
+  }
+
+  /** A poll that stops only itself: a late tick never stops a newer loop. */
+  function poll(mine: number, tick: (own: PollLoop) => Promise<void>) {
+    const own: PollLoop = createPollLoop(async () => {
+      if (mine !== session || loop !== own) return own.stop()
+      await tick(own)
+    }, pollIntervalMs)
+    loop = own
+    own.start()
+  }
+
+  function finish(own: PollLoop) {
+    own.stop()
+    if (loop === own) loop = null
   }
 
   function seeding(value: typeof state.value) {
@@ -39,23 +67,24 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
     return !!value?.active && (['training', 'scoring'].includes(value.round.status) || seeding(value))
   }
 
-  function pollIfRunning(datasetId: Id) {
-    if (!isRunning(state.value) || loop) return
+  /** A seed that stopped still put what it labelled at the front of the queue. */
+  const SEED_REORDERED = ['completed', 'provider_limited', 'budget_exhausted']
+
+  function pollIfRunning(datasetId: Id, mine: number) {
+    if (mine !== session || !isRunning(state.value) || loop) return
     const roundBefore = (state.value as ActiveLearningState).round.number
     const seededBefore = seeding(state.value)
-    loop = createPollLoop(async () => {
+    poll(mine, async (own) => {
       const next = await adapter.getActiveLearningState!(datasetId)
-      // Another Dataset, or stopped: this loop is not the one to follow.
-      if (datasetId !== currentId) return stopPolling()
+      if (mine !== session || loop !== own) return own.stop()
       state.value = next
       if (isRunning(next)) return
-      stopPolling()
+      finish(own)
       // A finished seed reorders the queue as a new round does.
-      if (next.active && (next.round.number > roundBefore || (seededBefore && next.seed?.status === 'completed'))) {
+      if (next.active && (next.round.number > roundBefore || (seededBefore && SEED_REORDERED.includes(next.seed?.status ?? '')))) {
         onReordered?.()
       }
-    }, pollIntervalMs)
-    loop.start()
+    })
   }
 
   async function run(action: () => Promise<void>, fallback: string) {
@@ -74,15 +103,13 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   async function refresh(datasetId: Id) {
     if (!supported) return
-    if (datasetId !== currentId) stopPolling()
-    currentId = datasetId
+    const mine = adopt(datasetId)
     await run(async () => {
       const next = await adapter.getActiveLearningState!(datasetId)
-      if (datasetId !== currentId) return
+      if (mine !== session) return
       state.value = next
       settings.value ??= (await adapter.getActiveLearningSettings?.()) ?? null
-      if (datasetId !== currentId) return
-      pollIfRunning(datasetId)
+      pollIfRunning(datasetId, mine)
     }, 'Failed to load active learning')
   }
 
@@ -94,56 +121,69 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
   }
 
   function start(datasetId: Id, options: ActiveLearningStartOptions) {
+    const mine = adopt(datasetId)
     return run(async () => {
-      state.value = await adapter.startActiveLearning!(datasetId, options)
-      pollIfRunning(datasetId)
+      const next = await adapter.startActiveLearning!(datasetId, options)
+      if (mine !== session) return
+      state.value = next
+      pollIfRunning(datasetId, mine)
     }, 'Failed to start active learning')
   }
 
   function setStrategy(datasetId: Id, strategy: string) {
+    const mine = adopt(datasetId)
     return run(async () => {
-      state.value = await adapter.setActiveLearningStrategy!(datasetId, strategy)
+      const next = await adapter.setActiveLearningStrategy!(datasetId, strategy)
+      if (mine === session) state.value = next
     }, 'Failed to change how items are chosen')
   }
 
   function correctLabel(datasetId: Id, from: string, to: string) {
+    const mine = adopt(datasetId)
     return run(async () => {
-      state.value = await adapter.correctActiveLearningLabel!(datasetId, from, to)
+      const next = await adapter.correctActiveLearningLabel!(datasetId, from, to)
+      if (mine === session) state.value = next
     }, 'Failed to correct the label')
   }
 
   function retrain(datasetId: Id) {
+    const mine = adopt(datasetId)
     return run(async () => {
       await adapter.retrainActiveLearning!(datasetId)
-      state.value = await adapter.getActiveLearningState!(datasetId)
-      pollIfRunning(datasetId)
+      if (mine !== session) return
+      const next = await adapter.getActiveLearningState!(datasetId)
+      if (mine !== session) return
+      state.value = next
+      pollIfRunning(datasetId, mine)
     }, 'Failed to start training')
   }
 
   /** The check runs on the worker, so its result arrives through the state. */
   function verify(datasetId: Id) {
+    const mine = adopt(datasetId)
     return run(async () => {
       await adapter.verifyActiveLearning!(datasetId)
+      if (mine !== session) return
       stopPolling()
       let ticks = 0
-      loop = createPollLoop(async () => {
+      poll(mine, async (own) => {
         const next = await adapter.getActiveLearningState!(datasetId)
-        if (datasetId !== currentId) return
+        if (mine !== session || loop !== own) return own.stop()
         state.value = next
         ticks += 1
         const done = next.active && next.holdout.verification === 'holdout'
         if (!done && ticks < VERIFY_POLLS) return
-        stopPolling()
+        finish(own)
         if (!done) error.value = 'The score could not be checked. Try again.'
-      }, pollIntervalMs)
-      loop.start()
+      })
     }, 'Failed to check the score')
   }
 
-  /** Stops following the loop: a reply still on its way is dropped and starts
-   * no polling, as is one for a Dataset left behind. */
+  /** Stops following the loop: a reply or a poll still on its way is dropped
+   * and starts no polling. */
   function stop() {
     currentId = null
+    session += 1
     stopPolling()
   }
 

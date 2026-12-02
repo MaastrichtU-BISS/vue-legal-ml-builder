@@ -55,3 +55,94 @@ describe('useActiveLearning stop (BAIGLE #242)', () => {
     expect(getActiveLearningState).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useActiveLearning sessions (BAIGLE #242)', () => {
+  const seededLoop = (status: string) => ({
+    ...training,
+    round: { ...training.round, number: 0, status: 'labelling' },
+    seed: { status, job_id: 'job-1', total: 60, done: 20, error: null },
+  })
+
+  it("lets a late poll for Dataset A stop nothing of Dataset B's loop", async () => {
+    let answerA: (value: unknown) => void = () => {}
+    let aCalls = 0
+    const getActiveLearningState = vi.fn((id: string) => {
+      if (id === 'A') {
+        aCalls += 1
+        return aCalls === 1 ? Promise.resolve(training) : new Promise((resolve) => (answerA = resolve))
+      }
+      return Promise.resolve(training)
+    })
+    const adapter = createTestAdapter({ getActiveLearningState: getActiveLearningState as never, getActiveLearningSettings: vi.fn().mockResolvedValue(null) })
+    const { wrapper, loop } = host(adapter)
+
+    await loop().refresh('A')
+    await ticks() // A's poll now waits on its reply
+    await loop().refresh('B') // B trains too: its own poll starts
+    answerA(training) // A's late reply lands
+    await flushPromises()
+    const before = getActiveLearningState.mock.calls.filter(([id]) => id === 'B').length
+    await ticks()
+
+    expect(getActiveLearningState.mock.calls.filter(([id]) => id === 'B').length).toBeGreaterThan(before)
+    wrapper.unmount()
+  })
+
+  it('drops a reply from before a stop for the same Dataset', async () => {
+    let answerOld: (value: unknown) => void = () => {}
+    let calls = 0
+    const idle = { ...training, round: { ...training.round, status: 'labelling' } }
+    const getActiveLearningState = vi.fn(() => {
+      calls += 1
+      return calls === 1 ? new Promise((resolve) => (answerOld = resolve)) : Promise.resolve(idle)
+    })
+    const adapter = createTestAdapter({ getActiveLearningState: getActiveLearningState as never, getActiveLearningSettings: vi.fn().mockResolvedValue(null) })
+    const { wrapper, loop } = host(adapter)
+
+    const old = loop().refresh('ds-1')
+    loop().stop()
+    await loop().refresh('ds-1')
+    answerOld(training) // the earlier, training reply arrives last
+    await old
+    await ticks()
+
+    expect(loop().state.value).toEqual(idle)
+    expect(getActiveLearningState).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('starts no check polling from a verify still on its way when unmounted', async () => {
+    let answer: () => void = () => {}
+    const getActiveLearningState = vi.fn().mockResolvedValue(training)
+    const adapter = createTestAdapter({
+      getActiveLearningState,
+      getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+      verifyActiveLearning: vi.fn(() => new Promise<void>((resolve) => (answer = resolve))) as never,
+    })
+    const { wrapper, loop } = host(adapter)
+    const checking = loop().verify('ds-1')
+    wrapper.unmount()
+    answer()
+    await checking
+    await ticks()
+
+    expect(getActiveLearningState).not.toHaveBeenCalled()
+  })
+
+  it.each(['completed', 'provider_limited', 'budget_exhausted'])('reorders the queue when an LLM seed ends %s', async (status) => {
+    let current: unknown = seededLoop('running')
+    const adapter = createTestAdapter({
+      getActiveLearningState: vi.fn(async () => current) as never,
+      getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+    })
+    const reordered = vi.fn()
+    let loop!: ReturnType<typeof useActiveLearning>
+    const wrapper = mount(defineComponent({ setup() { loop = useActiveLearning(adapter, 5, reordered); return () => h('div') } }))
+    await loop.refresh('ds-1')
+    current = seededLoop(status)
+    await ticks()
+
+    expect(reordered).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+})

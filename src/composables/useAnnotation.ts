@@ -22,23 +22,29 @@ export function useAnnotation(adapter: MLAdapter) {
       : adapter.getNextAnnotationTask(projectId, datasetId)
   }
 
+  /** Only the latest load sets the item: a reply arriving late (asked before a
+   * rescore) never puts an older item back. */
+  let loads = 0
   async function loadNext(projectId: Id, datasetId?: Id) {
+    const asked = ++loads
     isLoading.value = true
     error.value = null
     try {
       let result = await fetchNext(projectId, datasetId)
+      if (asked !== loads) return
       if (!result.task && holdout.value) {
         holdout.value = false
         result = await fetchNext(projectId, datasetId)
+        if (asked !== loads) return
       }
       const next = result.task ?? skippedToReview.value[0] ?? null
       skippedToReview.value = skippedToReview.value.filter((item) => item.id !== next?.id)
       task.value = next
       stats.value = result.stats
     } catch (err) {
-      fail(err, 'Failed to load annotation task')
+      if (asked === loads) fail(err, 'Failed to load annotation task')
     } finally {
-      isLoading.value = false
+      if (asked === loads) isLoading.value = false
     }
   }
 

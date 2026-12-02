@@ -78,6 +78,8 @@ const emit = defineEmits<{
   (e: 'descriptions', descriptions: Record<string, string>): void
   (e: 'suggestions', suggestions: LlmSuggestion[]): void
   (e: 'labelled'): void
+  /** The item on screen is no longer the queue's first: load it again. */
+  (e: 'requeue'): void
   /** The step on screen, so the workspace leaves Try it's suggestion to the guide. */
   (e: 'step', step: GuideStepKey): void
   /** Try it: the student accepted the suggestion, or picked their own label over it. */
@@ -803,6 +805,13 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
     read = await reading
   }
   if (!read || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
+  // The item on screen, when it is one of the queue's, is its first: else the
+  // queue moved on (a rescore, a reply arriving late) and the view loads it again.
+  const onScreen = props.currentTaskId
+  if (onScreen != null && restTasks.value.length && restTasks.value[0].id !== onScreen && restTasks.value.some((t) => t.id === onScreen)) {
+    emit('requeue')
+    throw new Error('The order of the items changed, so the next item is shown again. Work out the cost again.')
+  }
   const open = labellable.value ?? restTasks.value
   if (scope.count === null) return open.map((t) => t.id)
   const sample = restTasks.value.slice(0, scope.count)

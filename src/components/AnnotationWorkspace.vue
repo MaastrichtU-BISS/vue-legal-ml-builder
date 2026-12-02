@@ -149,7 +149,7 @@ const showGuide = computed(() => guideAvailable.value && guideOpen.value)
 // the rest's next N items (BAIGLE #242).
 const guideLoop = adapter.value?.getActiveLearningState
   ? useActiveLearning(adapter.value, inject<number>('vmlb:pollInterval', 3000), () => {
-      // Not only while the guide shows: a tick under way as it hides still lands.
+      // The loop is followed only while the guide shows (see below); never when hidden.
       if (!hidden.value) void reload()
     })
   : null
@@ -459,6 +459,7 @@ async function onLabelHoldout() {
       @descriptions="labelDescriptions = $event"
       @suggestions="suggestions = $event"
       @labelled="onLlmLabelled"
+      @requeue="reload"
       @step="guideStepKey = $event"
       @answer="onGuideAnswer"
       @skip="onSkip"

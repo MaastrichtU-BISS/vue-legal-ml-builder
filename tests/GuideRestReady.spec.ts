@@ -1312,7 +1312,37 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await flushPromises()
 
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(shown)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
+    expect(alerts(shown).join(' ')).toMatch(/ again\.$/)
+    wrapper.unmount()
+  })
+
+  it('sends nothing and has the view load the queue\'s first item when the item on screen is no longer first (BAIGLE #242)', async () => {
+    // A rescore put p1 first while the view still shows p0.
+    const tasks = Array.from({ length: 28 }, (_, i) => ({ ...pendingTask(i), score: i === 1 ? 0.9 : null }))
+    const adapter = createTestAdapter({
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      listAnnotationTasks: vi.fn().mockResolvedValue(tasks),
+      ...llmMethods({ getLlmAgreement: vi.fn().mockResolvedValue(passed) }),
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate({ tasks: 1 })),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: 'p0', busy: false,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = wrapper as unknown as Wrapper
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(1)
+    await click(shown, 'Work out the cost')
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(wrapper.emitted('requeue')).toHaveLength(1)
+    expect(alerts(shown)).toContain('The order of the items changed, so the next item is shown again. Work out the cost again.')
     wrapper.unmount()
   })
 
