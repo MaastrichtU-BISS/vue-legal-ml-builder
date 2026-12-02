@@ -32,8 +32,8 @@ import {
 } from '../annotation/guide'
 import { count } from '../annotation/annotationState'
 import { newestFirst, queueOrder, waitingSuggestion } from '../annotation/llmAssist'
-import { useLlmAssist } from '../composables/useLlmAssist'
-import type { AnnotationStats, AnnotationTask, Dataset, Id, LlmKeyInput, LlmSuggestion, MLAdapter, RefusalError } from '../types'
+import { stoppedForProviderChange, useLlmAssist } from '../composables/useLlmAssist'
+import type { AnnotationStats, AnnotationTask, Dataset, Id, LlmJob, LlmKeyInput, LlmSuggestion, MLAdapter, RefusalError } from '../types'
 import GuideConnectStep from './GuideConnectStep.vue'
 import GuideImproveStep from './GuideImproveStep.vue'
 import GuideLabelsStep from './GuideLabelsStep.vue'
@@ -475,22 +475,41 @@ async function onLabelsSaved(saved: { dataset: Dataset; labels: string[]; descri
 }
 
 /** Step 2: saves the key through the guide's own LLM state. A key saved
- * again ends a key failure that sent the student back here. */
+ * again ends a key failure that sent the student back here; once sending to
+ * its provider is allowed, it ends a job stopped for the old provider too. */
 async function connectKey(key: LlmKeyInput) {
+  const stopped = stoppedForProviderChange(llm.job.value)
   await llm.saveKey(props.datasetId, key)
   if (llm.error.value) return { message: llm.error.value, code: llm.errorCode.value }
   keyFailure.value = null
+  afterProviderChange(stopped)
   return null
 }
 
+/** A job stopped because its provider changed is done with once sending to
+ * the provider in use is allowed: the LLM state puts it aside, and its words
+ * and the guide's record of it go with it. Until then they stay, saying why. */
+function afterProviderChange(stopped: boolean) {
+  if (!status.value?.acknowledged) return
+  providerChanged.value = null
+  if (stopped && !llm.job.value) writeGuideJob(props.datasetId, null)
+}
+
 /** Step 2's Allow. Set before the step changes, so Show it how opens with
- * the hand-off line, unfolded on a phone so the line is seen. */
+ * the hand-off line, unfolded on a phone so the line is seen. A job stopped
+ * because the provider changed is put aside once its new provider is allowed:
+ * Do the rest would otherwise ask for the same consent again. The labels it
+ * made stay on the server. */
 async function allowSending() {
   const wasOpen = detailsOpen.value
   justConnected.value = true
   detailsOpen.value = true
+  const stopped = stoppedForProviderChange(llm.job.value)
   await llm.acknowledge(props.datasetId)
-  if (!llm.error.value) return null
+  if (!llm.error.value) {
+    afterProviderChange(stopped)
+    return null
+  }
   justConnected.value = false
   detailsOpen.value = wasOpen
   return { code: llm.errorCode.value }
@@ -866,6 +885,7 @@ let movedDuringStart = false
 
 /** Nothing is sent: the server counts the tokens. */
 async function estimateRest(scope: RestScope) {
+  providerChanged.value = null
   restEstimating.value = true
   restError.value = null
   restNotice.value = ''
@@ -896,6 +916,7 @@ const sameIds = (a: Id[] | undefined, b: Id[] | undefined) =>
  * items, and Start then asks for the cost again rather than send old ones. */
 async function startRest() {
   if (props.busy) return
+  providerChanged.value = null
   restBusy.value = true
   restError.value = null
   movedDuringStart = false
@@ -965,6 +986,7 @@ async function acceptRest() {
     }
     llm.clearJob()
     writeGuideJob(props.datasetId, null)
+    providerChanged.value = null
     restNotice.value = `${count(llm.acceptedCount.value ?? 0, 'AI label')} accepted.`
     void loadRest()
     emit('labelled')
@@ -986,9 +1008,45 @@ async function resumeStoredJob() {
   if (!(await llm.resumeJob(props.datasetId, id))) writeGuideJob(props.datasetId, null)
 }
 
+/** The server's words when the last job stopped because the AI provider
+ * changed since it started: said on the step the guide lands on (Connect AI,
+ * to allow sending to the new one, Try it for a new model, or Do the rest),
+ * even once the job itself is put aside, until sending is allowed, a key is
+ * saved, a new cost is worked out, the AI's labels are accepted, or the
+ * student moves on to another step. */
+const providerChanged = ref<string | null>(null)
+function noteProviderChange(job: LlmJob | null) {
+  if (stoppedForProviderChange(job) && job?.error?.trim()) providerChanged.value = job.error.trim()
+}
+/** Do the rest shows a stopped job's words itself. */
+const providerChangedShown = computed(
+  () => !!providerChanged.value && !(step.value === 'rest' && llm.job.value?.status === 'failed'),
+)
+/** The words are on screen: as the banner, or in Do the rest's own view of
+ * the stopped job. Not while the guide still loads, when the step can change
+ * before anything is shown. */
+const providerChangedSeen = computed(
+  () =>
+    showing.value === 'ready' &&
+    (providerChangedShown.value ||
+      (!!providerChanged.value && step.value === 'rest' && (llm.job.value?.status === 'failed' || llm.job.value?.status === 'provider_limited'))),
+)
+/** The step the words were first seen on: moving on from it drops them. */
+let providerChangedOn: GuideStepKey | null = null
+watch(providerChangedSeen, (seen) => {
+  if (seen && providerChangedOn === null) providerChangedOn = step.value
+})
+watch(providerChanged, (value) => {
+  if (!value) providerChangedOn = null
+})
+watch([step, showing], ([value, state]) => {
+  if (state === 'ready' && providerChangedOn !== null && value !== providerChangedOn) providerChanged.value = null
+})
+
 watch(() => llm.job.value?.status, (value) => {
   const job = llm.job.value
   if (!value || value === 'queued' || value === 'running') return
+  noteProviderChange(job)
   // Finished or stopped, read once: what it made waits on the server as the
   // AI's labels, and a later visit has nothing to pick up again (nor a stale
   // key failure to send the student back to Connect AI with).
@@ -1038,7 +1096,10 @@ watch(
       (promptVersion !== null && lastKnown.promptVersion !== null && promptVersion !== lastKnown.promptVersion)
     if (model !== null) lastKnown.model = model
     if (promptVersion !== null) lastKnown.promptVersion = promptVersion
-    if (changed && jobStatus) llm.clearJob()
+    if (changed && jobStatus) {
+      noteProviderChange(llm.job.value)
+      llm.clearJob()
+    }
   },
   { immediate: true },
 )
@@ -1191,6 +1252,10 @@ watch([stepView, showing], async ([next, state]) => {
         <div v-if="sentencesError && pendingDescriptions" class="vmlb-guide-sentences-error">
           <p role="alert"><Icon name="alert" /> Your labels are saved, but their sentences aren't saved yet: {{ sentencesError }}</p>
           <button type="button" class="vmlb-btn-secondary vmlb-guide-target" :disabled="syncBusy" :aria-busy="syncBusy" @click="syncDescriptions">{{ syncBusy ? 'Trying again…' : 'Try again' }}</button>
+        </div>
+
+        <div v-if="providerChangedShown" class="vmlb-guide-provider-changed">
+          <p role="alert"><Icon name="alert" /> {{ providerChanged }}</p>
         </div>
 
         <div class="vmlb-guide-step">
@@ -1347,8 +1412,8 @@ watch([stepView, showing], async ([next, state]) => {
 .vmlb-guide-time { margin: var(--vmlb-space-2xs) 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
 .vmlb-guide-text { margin: 0; }
 .vmlb-guide-stale { margin: 0 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
-.vmlb-guide-sentences-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vmlb-space-sm); margin-bottom: var(--vmlb-space-md); }
-.vmlb-guide-sentences-error p { display: flex; align-items: center; gap: var(--vmlb-space-xs); margin: 0; color: var(--vmlb-error); }
+.vmlb-guide-sentences-error, .vmlb-guide-provider-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vmlb-space-sm); margin-bottom: var(--vmlb-space-md); }
+.vmlb-guide-sentences-error p, .vmlb-guide-provider-changed p { display: flex; align-items: center; gap: var(--vmlb-space-xs); margin: 0; color: var(--vmlb-error); }
 
 /* The skeleton takes the room the loaded panel takes. */
 .vmlb-guide-skeleton { display: flex; flex-direction: column; gap: var(--vmlb-space-xs); min-height: 16rem; }

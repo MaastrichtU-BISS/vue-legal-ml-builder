@@ -13,6 +13,11 @@ function jobNotFound(err: unknown): boolean {
   return failure?.status === 404 || /\bjob not found\b/i.test(failure?.message ?? '')
 }
 
+/** A job the server stopped because its AI provider changed since it started. */
+export function stoppedForProviderChange(job: LlmJob | null | undefined): boolean {
+  return job?.status === 'failed' && job.code === 'destination_changed'
+}
+
 /** A Dataset's LLM access and suggestions. Nothing is sent to an LLM until the
  * Project has acknowledged the destination the backend names. */
 export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
@@ -139,11 +144,20 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     return run(datasetId, () => loadStatus(datasetId), 'Failed to load LLM access')
   }
 
+  /** A job stopped because its provider changed is put aside once sending to
+   * the provider now in use is allowed: starting again would otherwise ask for
+   * the same consent. Until then it stays, its words saying why it stopped.
+   * The labels it made stay on the server. */
+  function putAsideProviderChange() {
+    if (status.value?.acknowledged && stoppedForProviderChange(job.value)) clearJob()
+  }
+
   /** The key goes straight to the adapter and is not kept here. */
   function saveKey(datasetId: Id, key: LlmKeyInput) {
     return run(datasetId, async () => {
       await adapter.saveLlmKey!(key)
       await loadStatus(datasetId)
+      putAsideProviderChange()
       notice.value = 'Your key is saved. It is never shown again.'
     }, 'Failed to save your key')
   }
@@ -152,6 +166,7 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     return run(datasetId, async () => {
       await adapter.deleteLlmKey!()
       await loadStatus(datasetId)
+      putAsideProviderChange()
       notice.value = 'Your key is deleted.'
     }, 'Failed to delete your key')
   }
@@ -161,6 +176,7 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     return run(datasetId, async () => {
       await adapter.acknowledgeLlmDestination!(datasetId, status.value!.destination!)
       await loadStatus(datasetId)
+      putAsideProviderChange()
     }, 'Failed to save your confirmation')
   }
 

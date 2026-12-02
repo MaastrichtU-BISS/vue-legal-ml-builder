@@ -831,4 +831,78 @@ describe('LLM assistance: labelling many items at once', () => {
     expect(section(wrapper).text()).toContain('The annotation job failed.')
     wrapper.unmount()
   })
+
+  it('still says why a job stopped once its AI provider changed and sending must be allowed again (BAIGLE #233)', async () => {
+    vi.useFakeTimers()
+    const words = 'The AI provider changed since this job started. Confirm that this project\'s text may be sent to api.openai.com, then start the job again.'
+    // The read that ends the job finds the new destination not yet allowed.
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    const { wrapper } = await mounted({
+      getLlmStatus,
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate }),
+      getLlmJob: vi.fn().mockResolvedValue({ status: 'failed', total: 3, done: 0, error: words, code: 'destination_changed', destination: 'api.openai.com' }),
+    })
+
+    await click(wrapper, 'Estimate the cost')
+    await click(wrapper, 'Start labelling 3 items')
+    getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false }))
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(button(wrapper, 'Allow sending to api.openai.com')).toBeDefined()
+    expect(panel(wrapper).find('[role="alert"]').text()).toContain(words)
+    wrapper.unmount()
+  })
+
+  it('puts the stopped job aside once sending to the new provider is allowed, so its old words go (BAIGLE #233)', async () => {
+    vi.useFakeTimers()
+    const words = 'The AI provider changed since this job started. Confirm that this project\'s text may be sent to api.openai.com, then start the job again.'
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    const { wrapper } = await mounted({
+      getLlmStatus,
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate }),
+      getLlmJob: vi.fn().mockResolvedValue({ status: 'failed', total: 3, done: 0, error: words, code: 'destination_changed', destination: 'api.openai.com' }),
+      acknowledgeLlmDestination: vi.fn().mockResolvedValue({ destination: 'api.openai.com', created_at: '' }),
+    })
+
+    await click(wrapper, 'Estimate the cost')
+    await click(wrapper, 'Start labelling 3 items')
+    const changed = llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false })
+    getLlmStatus.mockResolvedValue(changed)
+    await vi.advanceTimersByTimeAsync(3000)
+
+    getLlmStatus.mockResolvedValue({ ...changed, acknowledged: true })
+    await click(wrapper, 'Allow sending to api.openai.com')
+
+    expect(section(wrapper).exists()).toBe(true)
+    expect(panel(wrapper).text()).not.toContain('Confirm that')
+    expect(panel(wrapper).text()).not.toContain('The AI provider changed')
+    wrapper.unmount()
+  })
+
+  it('puts the stopped job aside when the own key is deleted and the shared AI in use is allowed (BAIGLE #233 council round 4)', async () => {
+    vi.useFakeTimers()
+    const words = 'The AI provider changed since this job started. Confirm that this project\'s text may be sent to other.example.net, then start the job again.'
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    const { wrapper } = await mounted({
+      getLlmStatus,
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate }),
+      getLlmJob: vi.fn().mockResolvedValue({ status: 'failed', total: 3, done: 0, error: words, code: 'destination_changed', destination: 'other.example.net' }),
+      deleteLlmKey: vi.fn().mockResolvedValue({ deleted: true }),
+    })
+
+    await click(wrapper, 'Estimate the cost')
+    await click(wrapper, 'Start labelling 3 items')
+    getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', destination: 'other.example.net', acknowledged: false, key: { base_url: 'https://other.example.net/v1', model: 'm' } }))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(panel(wrapper).text()).toContain('The AI provider changed')
+
+    getLlmStatus.mockResolvedValue(llmStatus())
+    await click(wrapper, 'Delete your key')
+
+    expect(panel(wrapper).text()).not.toContain('The AI provider changed')
+    wrapper.unmount()
+  })
 })

@@ -173,6 +173,8 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
       <p v-else-if="status.shared_key_configured === false" class="vmlb-llm-status">This platform has no shared LLM key. Add your own API key to use LLM suggestions.</p>
       <p v-else class="vmlb-llm-status">LLM suggestions are not available for your account. Add your own API key to use them.</p>
 
+      <!-- A stopped job's reason stays when sending must be allowed again (its provider changed). -->
+      <div v-if="!ready && job?.status === 'failed' && job.error" class="vmlb-alert-error" role="alert"><Icon name="alert" /> {{ job.error }}</div>
       <div v-if="hasAccess && !ready" class="vmlb-llm-ack">
         <p>
           Before anything is sent, confirm that text from this Project may be sent to {{ status.destination }}.
