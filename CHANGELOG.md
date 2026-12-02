@@ -38,8 +38,11 @@ tagged `vX.Y.Z`.
   the first, or no item is on screen while items wait, it sends nothing, says
   so, then has the view load the first, and asks for the cost again. A Model-led
   round landing over a skipped item under review leaves it on screen.
-  `useAnnotation.loadNext` keeps only the latest reply, and an item saved or
-  skipped leaves the screen even when the next one fails to load. A failure
+  `useAnnotation.loadNext` keeps only the latest reply; an item saved or
+  skipped leaves the screen at once, and the latest load puts up the next. When
+  that load fails, the workspace says so and offers Try again (and Back to the
+  queue for held-back items) instead of empty states counted from before; it
+  returns `loadFailed`. A failure
   from a session left behind (another Dataset, a stop) doesn't show.
   `useActiveLearning` returns `stop`; a stop, an unmount or another Dataset
   starts a new session, whose replies and polls alone count, so a late reply

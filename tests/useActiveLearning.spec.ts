@@ -167,4 +167,3 @@ describe('useActiveLearning sessions (BAIGLE #242)', () => {
     wrapper.unmount()
   })
 })
-

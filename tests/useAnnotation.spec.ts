@@ -43,4 +43,31 @@ describe('useAnnotation loadNext (BAIGLE #242)', () => {
     expect(annotation.task.value).toBeNull()
     expect(annotation.error.value).toBeTruthy()
   })
+
+  it('takes a skipped item off the screen even when a reload overtakes the load after the Skip and fails', async () => {
+    let answerAfterSkip: (value: unknown) => void = () => {}
+    let failReload: (err: Error) => void = () => {}
+    let calls = 0
+    const adapter = createTestAdapter({
+      getNextAnnotationTask: vi.fn(() => {
+        calls += 1
+        if (calls === 1) return Promise.resolve({ task: task('a', 0), stats })
+        if (calls === 2) return new Promise((resolve) => (answerAfterSkip = resolve))
+        return new Promise((_resolve, reject) => (failReload = reject))
+      }) as never,
+      skipAnnotation: vi.fn().mockResolvedValue({}),
+    })
+    const annotation = useAnnotation(adapter)
+    await annotation.loadNext('p1', 'ds-1')
+
+    const skipping = annotation.skip('p1', 'ds-1')
+    await vi.waitFor(() => expect(calls).toBe(2))
+    const reloading = annotation.loadNext('p1', 'ds-1') // a Model-led round lands
+    answerAfterSkip({ task: task('b', 1), stats })
+    failReload(new Error('Network down'))
+    await Promise.all([skipping, reloading])
+
+    expect(annotation.task.value).toBeNull()
+    expect(annotation.loadFailed.value).toBe(true)
+  })
 })

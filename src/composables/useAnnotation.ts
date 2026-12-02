@@ -7,6 +7,8 @@ export function useAnnotation(adapter: MLAdapter) {
   const stats = ref<AnnotationStats | null>(null)
   const isLoading = ref(false)
   const isSubmitting = ref(false)
+  /** The latest load of the next item failed: the view offers to try again. */
+  const loadFailed = ref(false)
   const error = ref<string | null>(null)
   /** Labelling held-back items, which the queue only serves when asked. */
   const holdout = ref(false)
@@ -42,10 +44,12 @@ export function useAnnotation(adapter: MLAdapter) {
       skippedToReview.value = skippedToReview.value.filter((item) => item.id !== next?.id)
       task.value = next
       stats.value = result.stats
+      loadFailed.value = false
       return true
     } catch (err) {
       if (asked !== loads) return true
       fail(err, 'Failed to load annotation task')
+      loadFailed.value = true
       return false
     } finally {
       if (asked === loads) isLoading.value = false
@@ -66,13 +70,15 @@ export function useAnnotation(adapter: MLAdapter) {
 
   async function submit(action: () => Promise<unknown>, projectId: Id, datasetId: Id | undefined, fallback: string) {
     if (!task.value || isSubmitting.value) return false
+    const submitted = task.value.id
     isSubmitting.value = true
     error.value = null
     try {
       await action()
-      // Saved or skipped, the item is done: if the next didn't load, it goes
-      // from the screen rather than stand in for the queue's first.
-      if (!(await loadNext(projectId, datasetId))) task.value = null
+      // Saved or skipped, the item is done: it leaves the screen now, and the
+      // latest load (this one, or a reload that overtook it) puts up the next.
+      if (task.value?.id === submitted) task.value = null
+      await loadNext(projectId, datasetId)
       return true
     } catch (err) {
       // The item stays on screen, so the work is not lost.
@@ -109,5 +115,5 @@ export function useAnnotation(adapter: MLAdapter) {
     return loadNext(projectId, datasetId)
   }
 
-  return { task, stats, isLoading, isSubmitting, error, holdout, loadNext, saveAssignment, skip, confirmSuggestion, reviewSkipped, setHoldout }
+  return { task, stats, isLoading, isSubmitting, loadFailed, error, holdout, loadNext, saveAssignment, skip, confirmSuggestion, reviewSkipped, setHoldout }
 }

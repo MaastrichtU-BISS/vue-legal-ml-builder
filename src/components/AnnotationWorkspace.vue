@@ -64,7 +64,7 @@ const injectedHide = inject<boolean>('vmlb:hideAnnotation', false)
 const adapter = computed(() => props.adapter ?? injectedAdapter)
 const hidden = computed(() => props.hideAnnotation ?? injectedHide)
 const {
-  task, stats, isLoading, isSubmitting, error, holdout,
+  task, stats, isLoading, isSubmitting, loadFailed, error, holdout,
   loadNext, saveAssignment, skip, confirmSuggestion, reviewSkipped, setHoldout,
 } = useAnnotation(adapter.value as MLAdapter)
 
@@ -571,6 +571,12 @@ async function onLabelHoldout() {
       </p>
     </template>
 
+    <!-- Before the empty states: their counts are from before the failed load. -->
+    <div v-else-if="loadFailed" class="vmlb-empty">
+      <p>The next item didn't load.</p>
+      <button class="vmlb-btn-primary" @click="reload">Try again</button>
+      <button v-if="holdout" class="vmlb-btn-tertiary" @click="setHoldout(false, projectId, datasetId)">Back to the queue</button>
+    </div>
     <div v-else-if="screenState === ANNOTATION_STATE.FINISHED" class="vmlb-empty">
       <Icon name="check" size="2rem" class="vmlb-empty-icon" />
       <p class="vmlb-empty-title">Every item has a label</p>
