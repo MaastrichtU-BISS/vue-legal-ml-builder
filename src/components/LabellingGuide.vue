@@ -33,7 +33,7 @@ import {
 import { count } from '../annotation/annotationState'
 import { newestFirst, queueOrder, waitingSuggestion } from '../annotation/llmAssist'
 import { useLlmAssist } from '../composables/useLlmAssist'
-import type { AnnotationStats, AnnotationTask, Dataset, Id, LlmKeyInput, LlmSuggestion, MLAdapter, RefusalError } from '../types'
+import type { AnnotationStats, AnnotationTask, Dataset, Id, LlmJob, LlmKeyInput, LlmSuggestion, MLAdapter, RefusalError } from '../types'
 import GuideConnectStep from './GuideConnectStep.vue'
 import GuideImproveStep from './GuideImproveStep.vue'
 import GuideLabelsStep from './GuideLabelsStep.vue'
@@ -490,7 +490,10 @@ async function allowSending() {
   justConnected.value = true
   detailsOpen.value = true
   await llm.acknowledge(props.datasetId)
-  if (!llm.error.value) return null
+  if (!llm.error.value) {
+    providerChanged.value = null
+    return null
+  }
   justConnected.value = false
   detailsOpen.value = wasOpen
   return { code: llm.errorCode.value }
@@ -866,6 +869,7 @@ let movedDuringStart = false
 
 /** Nothing is sent: the server counts the tokens. */
 async function estimateRest(scope: RestScope) {
+  providerChanged.value = null
   restEstimating.value = true
   restError.value = null
   restNotice.value = ''
@@ -896,6 +900,7 @@ const sameIds = (a: Id[] | undefined, b: Id[] | undefined) =>
  * items, and Start then asks for the cost again rather than send old ones. */
 async function startRest() {
   if (props.busy) return
+  providerChanged.value = null
   restBusy.value = true
   restError.value = null
   movedDuringStart = false
@@ -986,9 +991,23 @@ async function resumeStoredJob() {
   if (!(await llm.resumeJob(props.datasetId, id))) writeGuideJob(props.datasetId, null)
 }
 
+/** The server's words when the last job stopped because the AI provider
+ * changed since it started: said wherever the guide lands (Connect AI, to
+ * allow sending to the new one, or Do the rest), even once the job itself is
+ * put aside, until sending is allowed or a new cost is worked out. */
+const providerChanged = ref<string | null>(null)
+function noteProviderChange(job: LlmJob | null) {
+  if (job?.status === 'failed' && job.code === 'destination_changed' && job.error?.trim()) providerChanged.value = job.error.trim()
+}
+/** Do the rest shows a stopped job's words itself. */
+const providerChangedShown = computed(
+  () => !!providerChanged.value && !(step.value === 'rest' && llm.job.value?.status === 'failed'),
+)
+
 watch(() => llm.job.value?.status, (value) => {
   const job = llm.job.value
   if (!value || value === 'queued' || value === 'running') return
+  noteProviderChange(job)
   // Finished or stopped, read once: what it made waits on the server as the
   // AI's labels, and a later visit has nothing to pick up again (nor a stale
   // key failure to send the student back to Connect AI with).
@@ -1038,7 +1057,10 @@ watch(
       (promptVersion !== null && lastKnown.promptVersion !== null && promptVersion !== lastKnown.promptVersion)
     if (model !== null) lastKnown.model = model
     if (promptVersion !== null) lastKnown.promptVersion = promptVersion
-    if (changed && jobStatus) llm.clearJob()
+    if (changed && jobStatus) {
+      noteProviderChange(llm.job.value)
+      llm.clearJob()
+    }
   },
   { immediate: true },
 )
@@ -1191,6 +1213,10 @@ watch([stepView, showing], async ([next, state]) => {
         <div v-if="sentencesError && pendingDescriptions" class="vmlb-guide-sentences-error">
           <p role="alert"><Icon name="alert" /> Your labels are saved, but their sentences aren't saved yet: {{ sentencesError }}</p>
           <button type="button" class="vmlb-btn-secondary vmlb-guide-target" :disabled="syncBusy" :aria-busy="syncBusy" @click="syncDescriptions">{{ syncBusy ? 'Trying again…' : 'Try again' }}</button>
+        </div>
+
+        <div v-if="providerChangedShown" class="vmlb-guide-provider-changed">
+          <p role="alert"><Icon name="alert" /> {{ providerChanged }}</p>
         </div>
 
         <div class="vmlb-guide-step">
@@ -1347,8 +1373,8 @@ watch([stepView, showing], async ([next, state]) => {
 .vmlb-guide-time { margin: var(--vmlb-space-2xs) 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
 .vmlb-guide-text { margin: 0; }
 .vmlb-guide-stale { margin: 0 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
-.vmlb-guide-sentences-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vmlb-space-sm); margin-bottom: var(--vmlb-space-md); }
-.vmlb-guide-sentences-error p { display: flex; align-items: center; gap: var(--vmlb-space-xs); margin: 0; color: var(--vmlb-error); }
+.vmlb-guide-sentences-error, .vmlb-guide-provider-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vmlb-space-sm); margin-bottom: var(--vmlb-space-md); }
+.vmlb-guide-sentences-error p, .vmlb-guide-provider-changed p { display: flex; align-items: center; gap: var(--vmlb-space-xs); margin: 0; color: var(--vmlb-error); }
 
 /* The skeleton takes the room the loaded panel takes. */
 .vmlb-guide-skeleton { display: flex; flex-direction: column; gap: var(--vmlb-space-xs); min-height: 16rem; }

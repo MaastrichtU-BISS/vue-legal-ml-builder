@@ -831,4 +831,26 @@ describe('LLM assistance: labelling many items at once', () => {
     expect(section(wrapper).text()).toContain('The annotation job failed.')
     wrapper.unmount()
   })
+
+  it('still says why a job stopped once its AI provider changed and sending must be allowed again (BAIGLE #233)', async () => {
+    vi.useFakeTimers()
+    const words = 'The AI provider changed since this job started. Confirm that this project\'s text may be sent to api.openai.com, then start the job again.'
+    // The read that ends the job finds the new destination not yet allowed.
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    const { wrapper } = await mounted({
+      getLlmStatus,
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate }),
+      getLlmJob: vi.fn().mockResolvedValue({ status: 'failed', total: 3, done: 0, error: words, code: 'destination_changed', destination: 'api.openai.com' }),
+    })
+
+    await click(wrapper, 'Estimate the cost')
+    await click(wrapper, 'Start labelling 3 items')
+    getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false }))
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(button(wrapper, 'Allow sending to api.openai.com')).toBeDefined()
+    expect(panel(wrapper).find('[role="alert"]').text()).toContain(words)
+    wrapper.unmount()
+  })
 })

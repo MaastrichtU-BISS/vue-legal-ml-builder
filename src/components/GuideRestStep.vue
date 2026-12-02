@@ -225,7 +225,7 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
         <span>{{ job.error ? `${job.error.trim()} ` : '' }}Labelling stopped after {{ job.done }} of {{ job.total }}.{{ keptLine }}</span>
       </p>
       <p v-else class="vmlb-guide-error" role="alert">
-        <Icon name="alert" /> Labelling stopped after {{ job.done }} of {{ job.total }}.{{ keptLine }}
+        <Icon name="alert" /> {{ job.error ? `${job.error.trim()} ` : '' }}Labelling stopped after {{ job.done }} of {{ job.total }}.{{ keptLine }}
       </p>
       <div class="vmlb-guide-actions">
         <button

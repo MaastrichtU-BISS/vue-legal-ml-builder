@@ -566,7 +566,7 @@ describe('step 5, Do the rest: a failed job', () => {
       },
     })
 
-    expect(alerts(wrapper)).toContain('Labelling stopped after 10 of 28. Those 8 are kept.')
+    expect(alerts(wrapper)).toContain('The LLM service returned an error. Labelling stopped after 10 of 28. Those 8 are kept.')
     // Not a key failure: the guide stays on Do the rest.
     expect(currentStep(wrapper).text()).toContain('Do the rest')
 
@@ -574,7 +574,7 @@ describe('step 5, Do the rest: a failed job', () => {
 
     // The 8 waiting are left out. The 2 answers that weren't a label left nothing behind, so those are asked again.
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ids(8, 28))
-    expect(alerts(wrapper)).not.toContain('Labelling stopped after 10 of 28. Those 8 are kept.')
+    expect(alerts(wrapper)).not.toContain('The LLM service returned an error. Labelling stopped after 10 of 28. Those 8 are kept.')
     expect(guide(wrapper).text()).toContain('8 AI labels are already waiting. They are kept, and you accept them with the rest.')
     expect(button(wrapper, 'Start labelling 20 items')).toBeDefined()
     expect(button(wrapper, 'Accept 8 AI labels')).toBeUndefined()
@@ -585,6 +585,58 @@ describe('step 5, Do the rest: a failed job', () => {
     const again = await mounted({ overrides: { getLlmJob, listLlmSuggestions: suggestionList(() => made) } })
     expect(getLlmJob).not.toHaveBeenCalled()
     again.wrapper.unmount()
+  })
+})
+
+describe('step 5, Do the rest: a job stopped because the AI provider changed (BAIGLE #233)', () => {
+  const words = "The AI provider changed since this job started. Confirm that this project's text may be sent to api.openai.com, then start the job again."
+  const stopped = { status: 'failed', total: 28, done: 9, created: 9, error: words, code: 'destination_changed', destination: 'api.openai.com' }
+
+  it('says why it stopped when the new provider is already allowed', async () => {
+    localStorage.setItem('vmlb-guide-job:ds-1', 'job-1')
+    const { wrapper } = await mounted({ overrides: { getLlmJob: vi.fn().mockResolvedValue(stopped) } })
+
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+    expect(alerts(wrapper)).toContain(`${words} Labelling stopped after 9 of 28. Those 9 are kept.`)
+    wrapper.unmount()
+  })
+
+  it('says why it stopped on Connect AI when sending to the new provider must be allowed first', async () => {
+    localStorage.setItem('vmlb-guide-job:ds-1', 'job-1')
+    const changed = llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false, remaining_tokens: null, key: { base_url: 'https://api.openai.com/v1', model: 'gpt-x' } })
+    const { wrapper } = await mounted({
+      overrides: { getLlmStatus: vi.fn().mockResolvedValue(changed), getLlmJob: vi.fn().mockResolvedValue(stopped) },
+    })
+
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+    expect(button(wrapper, 'Allow sending to api.openai.com')).toBeDefined()
+    expect(alerts(wrapper).join(' ')).toContain(words)
+    wrapper.unmount()
+  })
+
+  it('says why it stopped when the job ends on a new model, instead of clearing it unseen', async () => {
+    const old = llmStatus()
+    const changed = llmStatus({ destination: 'api.openai.com', model: 'gpt-x' })
+    const getLlmStatus = vi.fn().mockResolvedValue(old)
+    let job: LlmJob = { status: 'running', total: 28, done: 3, created: 3 }
+    const { wrapper } = await mounted({
+      overrides: {
+        getLlmStatus,
+        estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate()),
+        startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate: estimate() }),
+        getLlmJob: vi.fn(async () => job),
+      },
+    })
+    await click(wrapper, 'Work out the cost')
+    await click(wrapper, 'Start labelling 28 items')
+    await poll()
+
+    getLlmStatus.mockResolvedValue(changed)
+    job = stopped as LlmJob
+    await poll()
+
+    expect(alerts(wrapper).join(' ')).toContain(words)
+    wrapper.unmount()
   })
 })
 
@@ -878,7 +930,7 @@ describe('out of tokens or a failed key: back to Connect AI', () => {
     await flushPromises()
     expect(adapter.saveLlmKey).toHaveBeenCalled()
     expect(currentStep(wrapper).text()).toContain('Do the rest')
-    expect(alerts(wrapper)).toContain('Labelling stopped after 9 of 28. Those 9 are kept.')
+    expect(alerts(wrapper)).toContain('The LLM service rejected the API key. Labelling stopped after 9 of 28. Those 9 are kept.')
     wrapper.unmount()
   })
 

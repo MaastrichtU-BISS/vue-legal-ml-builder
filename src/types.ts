@@ -418,6 +418,10 @@ export interface LlmJob {
   retry_after?: number | null
   /** With `provider_limited`: the provider's daily cap stopped it, not its per-minute limit. */
   daily?: boolean
+  /** With `failed`: why, as an `LlmErrorCode` (`destination_changed`: the AI provider changed since it started). */
+  code?: LlmErrorCode | string
+  /** With `destination_changed`: the destination sending must be allowed to now. */
+  destination?: string
 }
 
 /** The `code` legal-ml-core puts on an LLM refusal. */
