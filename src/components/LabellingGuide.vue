@@ -475,16 +475,21 @@ async function onLabelsSaved(saved: { dataset: Dataset; labels: string[]; descri
 }
 
 /** Step 2: saves the key through the guide's own LLM state. A key saved
- * again ends a key failure that sent the student back here. */
+ * again ends a key failure that sent the student back here, and the words of
+ * a job stopped for the old provider. */
 async function connectKey(key: LlmKeyInput) {
   await llm.saveKey(props.datasetId, key)
   if (llm.error.value) return { message: llm.error.value, code: llm.errorCode.value }
   keyFailure.value = null
+  providerChanged.value = null
   return null
 }
 
 /** Step 2's Allow. Set before the step changes, so Show it how opens with
- * the hand-off line, unfolded on a phone so the line is seen. */
+ * the hand-off line, unfolded on a phone so the line is seen. A job stopped
+ * because the provider changed is put aside once its new provider is allowed:
+ * Do the rest would otherwise ask for the same consent again. The labels it
+ * made stay on the server. */
 async function allowSending() {
   const wasOpen = detailsOpen.value
   justConnected.value = true
@@ -492,6 +497,11 @@ async function allowSending() {
   await llm.acknowledge(props.datasetId)
   if (!llm.error.value) {
     providerChanged.value = null
+    const job = llm.job.value
+    if (job?.status === 'failed' && job.code === 'destination_changed') {
+      llm.clearJob()
+      writeGuideJob(props.datasetId, null)
+    }
     return null
   }
   justConnected.value = false
@@ -970,6 +980,7 @@ async function acceptRest() {
     }
     llm.clearJob()
     writeGuideJob(props.datasetId, null)
+    providerChanged.value = null
     restNotice.value = `${count(llm.acceptedCount.value ?? 0, 'AI label')} accepted.`
     void loadRest()
     emit('labelled')
@@ -992,9 +1003,11 @@ async function resumeStoredJob() {
 }
 
 /** The server's words when the last job stopped because the AI provider
- * changed since it started: said wherever the guide lands (Connect AI, to
- * allow sending to the new one, or Do the rest), even once the job itself is
- * put aside, until sending is allowed or a new cost is worked out. */
+ * changed since it started: said on the step the guide lands on (Connect AI,
+ * to allow sending to the new one, Try it for a new model, or Do the rest),
+ * even once the job itself is put aside, until sending is allowed, a key is
+ * saved, a new cost is worked out, the AI's labels are accepted, or the
+ * student moves on to another step. */
 const providerChanged = ref<string | null>(null)
 function noteProviderChange(job: LlmJob | null) {
   if (job?.status === 'failed' && job.code === 'destination_changed' && job.error?.trim()) providerChanged.value = job.error.trim()
@@ -1003,6 +1016,17 @@ function noteProviderChange(job: LlmJob | null) {
 const providerChangedShown = computed(
   () => !!providerChanged.value && !(step.value === 'rest' && llm.job.value?.status === 'failed'),
 )
+/** The step the words were first shown on: moving on from it drops them. */
+let providerChangedOn: GuideStepKey | null = null
+watch(providerChangedShown, (shown) => {
+  if (shown && providerChangedOn === null) providerChangedOn = step.value
+})
+watch(providerChanged, (value) => {
+  if (!value) providerChangedOn = null
+})
+watch(step, (value) => {
+  if (providerChangedOn !== null && value !== providerChangedOn) providerChanged.value = null
+})
 
 watch(() => llm.job.value?.status, (value) => {
   const job = llm.job.value

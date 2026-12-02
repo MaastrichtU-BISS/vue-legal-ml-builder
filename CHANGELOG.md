@@ -21,9 +21,13 @@ tagged `vX.Y.Z`.
   failed job's own words before "Labelling stopped after X of N." for any
   failure, not only a provider's limit. Without the guide, the panel keeps a
   failed job's words beside "Allow sending to …" when sending must be allowed
-  again. In the guide, the words show on Connect AI's prompt to allow the new
-  provider, or on Do the rest when the job is put aside for a new model,
-  until sending is allowed or a new cost is worked out.
+  again. In the guide, the words show on the step the guide lands on
+  (Connect AI's prompt to allow the new provider, Try it or Do the rest when
+  the job is put aside for a new model), until sending is allowed, a key is
+  saved, a new cost is worked out, the AI's labels are accepted or the
+  student moves on to another step. Allowing the new provider also puts the
+  stopped job aside, so Do the rest doesn't ask for the same consent again;
+  the labels it made stay waiting.
 
 - **Do the rest's "Only the next N items" is the next N the annotation view
   serves** (BAIGLE #242). The sample is the first N items still to label in

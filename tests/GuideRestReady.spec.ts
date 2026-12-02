@@ -638,6 +638,119 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
     expect(alerts(wrapper).join(' ')).toContain(words)
     wrapper.unmount()
   })
+
+  // The same model id on the old and the new provider: nothing else clears the job.
+  const byok = llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false, remaining_tokens: null, key: { base_url: 'https://api.openai.com/v1', model: 'mistral-small' } })
+
+  it('asks once: allowing the new provider puts the stopped job aside, so Do the rest asks for nothing again', async () => {
+    localStorage.setItem('vmlb-guide-job:ds-1', 'job-1')
+    const getLlmStatus = vi.fn().mockResolvedValue(byok)
+    const { wrapper } = await mounted({
+      overrides: {
+        getLlmStatus,
+        getLlmJob: vi.fn().mockResolvedValue(stopped),
+        acknowledgeLlmDestination: vi.fn().mockResolvedValue({ destination: 'api.openai.com', created_at: '' }),
+      },
+    })
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+
+    getLlmStatus.mockResolvedValue({ ...byok, acknowledged: true })
+    await click(wrapper, 'Allow sending to api.openai.com')
+
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+    expect(wrapper.text()).not.toContain('Confirm that')
+    expect(wrapper.text()).not.toContain('Labelling stopped after 9 of 28')
+    expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it("shows the words on the step the guide lands on (Try it), and drops them once the student moves on", async () => {
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    let job: LlmJob = { status: 'running', total: 28, done: 3, created: 3 }
+    let refuse: (err: Error) => void = () => undefined
+    const { wrapper } = await mounted({
+      overrides: {
+        getLlmStatus,
+        estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate()),
+        startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate: estimate() }),
+        getLlmJob: vi.fn(async () => job),
+        createLlmSuggestions: vi.fn(() => new Promise<never>((_resolve, reject) => { refuse = reject })),
+      },
+    })
+    await click(wrapper, 'Work out the cost')
+    await click(wrapper, 'Start labelling 28 items')
+    await poll()
+
+    // A new model with no check passed yet: the guide lands on Try it.
+    getLlmStatus.mockResolvedValue(llmStatus({ destination: 'api.openai.com', model: 'gpt-x' }))
+    job = stopped as LlmJob
+    await poll()
+    expect(currentStep(wrapper).text()).toContain('Try it')
+    expect(alerts(wrapper).join(' ')).toContain(words)
+
+    // The key fails while trying: the guide moves on to Connect AI, without the old words.
+    refuse(refusal('The AI key was revoked.', 'credential_unusable'))
+    await flushPromises()
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+    expect(alerts(wrapper).join(' ')).not.toContain(words)
+    wrapper.unmount()
+  })
+
+  /** A job running on mistral-small ends stopped while the status names a new model: the job is put aside, its words kept. */
+  async function stoppedOnNewModel(next: ReturnType<typeof llmStatus>, overrides: Partial<MLAdapter> = {}, whenStopped = () => {}) {
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    let job: LlmJob = { status: 'running', total: 28, done: 3, created: 3 }
+    const mountedWith = await mounted({
+      overrides: {
+        getLlmStatus,
+        estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate()),
+        startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate: estimate() }),
+        getLlmJob: vi.fn(async () => job),
+        ...overrides,
+      },
+    })
+    await click(mountedWith.wrapper, 'Work out the cost')
+    await click(mountedWith.wrapper, 'Start labelling 28 items')
+    await poll()
+    getLlmStatus.mockResolvedValue(next)
+    job = stopped as LlmJob
+    whenStopped()
+    await poll()
+    return { ...mountedWith, getLlmStatus }
+  }
+
+  it('drops the words once a key for a provider already allowed is saved', async () => {
+    // The shared AI moved to a new provider and model, not allowed yet.
+    const { wrapper, getLlmStatus } = await stoppedOnNewModel(llmStatus({ destination: 'api.openai.com', model: 'gpt-x', acknowledged: false }))
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+    expect(alerts(wrapper).join(' ')).toContain(words)
+    await click(wrapper, 'Use my own key instead')
+
+    getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', remaining_tokens: null, key: { base_url: 'https://openrouter.ai/api/v1', model: 'mistral-small' } }))
+    await wrapper.find('input[type="password"]').setValue('sk-new')
+    await wrapper.find('form.vmlb-guide-key').trigger('submit')
+    await flushPromises()
+
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+    expect(alerts(wrapper).join(' ')).not.toContain(words)
+    wrapper.unmount()
+  })
+
+  it('drops the words once the AI labels are accepted', async () => {
+    let waiting: LlmSuggestion[] = []
+    const getLlmAgreement = vi.fn(async () => (waiting.length ? { ...passed, model: 'gpt-x' } : passed))
+    const { wrapper } = await stoppedOnNewModel(llmStatus({ destination: 'api.openai.com', model: 'gpt-x' }), {
+      getLlmAgreement,
+      listLlmSuggestions: suggestionList(() => waiting),
+      bulkAcceptLlmSuggestions: vi.fn().mockResolvedValue({ accepted: 12 }),
+    }, () => { waiting = Array.from({ length: 12 }, (_, i) => ({ ...aiLabel(i), model: 'gpt-x' })) })
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+    expect(alerts(wrapper).join(' ')).toContain(words)
+
+    await click(wrapper, 'Accept 12 AI labels')
+    expect(alerts(wrapper).join(' ')).not.toContain(words)
+    wrapper.unmount()
+  })
 })
 
 describe('step 5, Do the rest: when the AI has finished', () => {
