@@ -149,10 +149,11 @@ const showGuide = computed(() => guideAvailable.value && guideOpen.value)
 // the rest's next N items (BAIGLE #242).
 const guideLoop = adapter.value?.getActiveLearningState
   ? useActiveLearning(adapter.value, inject<number>('vmlb:pollInterval', 3000), () => {
-      if (showGuide.value) void reload()
+      // Not only while the guide shows: a tick under way as it hides still lands.
+      if (!hidden.value) void reload()
     })
   : null
-const followedLoop = computed(() => (showGuide.value && showLoop.value && props.datasetId ? props.datasetId : null))
+const followedLoop = computed(() => (!hidden.value && showGuide.value && showLoop.value && props.datasetId ? props.datasetId : null))
 watch(followedLoop, (id) => {
   if (id) void guideLoop?.refresh(id)
   else guideLoop?.stop()

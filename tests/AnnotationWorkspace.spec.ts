@@ -42,6 +42,23 @@ describe('AnnotationWorkspace hideAnnotation flag', () => {
   })
 })
 
+describe('AnnotationWorkspace hideAnnotation with a Dataset (BAIGLE #242)', () => {
+  it("reads no Model-led loop and loads no item, though a guide and a loop would be offered", async () => {
+    const adapter = createTestAdapter({
+      getNextAnnotationTask: vi.fn().mockResolvedValue({ task: null, stats: { total: 10, annotated: 3, percentage: 30 } }),
+      getLlmStatus: vi.fn(),
+      getActiveLearningState: vi.fn().mockResolvedValue({ active: false }),
+      getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+    })
+    const wrapper = mount(AnnotationWorkspace, { props: { adapter, projectId: 'p1', datasetId: 'ds-1', hideAnnotation: true } })
+    await flushPromises()
+
+    expect(wrapper.text()).toBe('')
+    expect(adapter.getActiveLearningState).not.toHaveBeenCalled()
+    expect(adapter.getNextAnnotationTask).not.toHaveBeenCalled()
+  })
+})
+
 describe('VueLegalMlBuilderPlugin hideAnnotation option', () => {
   it('keeps annotation visible when the option is omitted', async () => {
     const adapter = annotatingAdapter()

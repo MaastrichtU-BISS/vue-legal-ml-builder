@@ -32,7 +32,9 @@ tagged `vX.Y.Z`.
   it sends nothing and asks for the cost again. While the guide shows, the
   workspace follows the Model-led loop itself and loads the queue's new first
   item when a round reorders it, so the item on screen is the first of the
-  next N. `useActiveLearning` returns `stop`.
+  next N (not with `hideAnnotation`). `useActiveLearning` returns `stop`,
+  which, like unmounting, also drops a read still on its way, so it starts no
+  polling; a poll for another Dataset stops itself.
 
 ## [0.18.0] - 2026-11-27
 

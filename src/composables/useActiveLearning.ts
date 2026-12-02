@@ -45,7 +45,8 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
     const seededBefore = seeding(state.value)
     loop = createPollLoop(async () => {
       const next = await adapter.getActiveLearningState!(datasetId)
-      if (datasetId !== currentId) return
+      // Another Dataset, or stopped: this loop is not the one to follow.
+      if (datasetId !== currentId) return stopPolling()
       state.value = next
       if (isRunning(next)) return
       stopPolling()
@@ -80,6 +81,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
       if (datasetId !== currentId) return
       state.value = next
       settings.value ??= (await adapter.getActiveLearningSettings?.()) ?? null
+      if (datasetId !== currentId) return
       pollIfRunning(datasetId)
     }, 'Failed to load active learning')
   }
@@ -138,7 +140,14 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
     }, 'Failed to check the score')
   }
 
-  onUnmounted(stopPolling)
+  /** Stops following the loop: a reply still on its way is dropped and starts
+   * no polling, as is one for a Dataset left behind. */
+  function stop() {
+    currentId = null
+    stopPolling()
+  }
 
-  return { state, activeLoop, settings, error, refusal, isBusy, supported, refresh, refreshCounts, start, setStrategy, correctLabel, retrain, verify, stop: stopPolling }
+  onUnmounted(stop)
+
+  return { state, activeLoop, settings, error, refusal, isBusy, supported, refresh, refreshCounts, start, setStrategy, correctLabel, retrain, verify, stop }
 }
