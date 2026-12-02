@@ -796,7 +796,8 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (!props.adapter.listAnnotationTasks) return undefined
   let reading = loadRest()
   let read = await reading
-  // A read started meanwhile (a label saved) decides: its list is the newer one.
+  // An overtaken read already resolves with the newer one; this catches a read
+  // started (a label saved) after ours resolved: its list is the newer one.
   while (reading !== restReading) {
     reading = restReading
     read = await reading
@@ -816,6 +817,12 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   }
   return ids
 }
+
+// The item on screen moved on (a label saved, or a Skip): the estimate's items
+// may no longer be the next ones the view serves, so it is worked out again.
+watch(() => props.currentTaskId, (next, previous) => {
+  if (next !== previous && step.value === 'rest') llm.clearEstimate()
+})
 
 /** Another choice of items: the estimate, and an error about the last choice, go. */
 function changeRest() {

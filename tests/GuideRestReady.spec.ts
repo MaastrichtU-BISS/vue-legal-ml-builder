@@ -1191,6 +1191,37 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     wrapper.unmount()
   })
 
+  it('works the cost out again once the item on screen moves on, so Start never sends an old sample (BAIGLE #242)', async () => {
+    const adapter = createTestAdapter({
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      listAnnotationTasks: vi.fn().mockResolvedValue(Array.from({ length: 28 }, (_, i) => pendingTask(i))),
+      ...llmMethods({ getLlmAgreement: vi.fn().mockResolvedValue(passed) }),
+      estimateLlmAnnotation: vi.fn(async (_datasetId: string, taskIds?: string[]) => estimate({ tasks: taskIds?.length ?? 28 })),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: 'p0',
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = wrapper as unknown as Wrapper
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    await click(shown, 'Work out the cost')
+    expect(button(shown, 'Start labelling 2 items')).toBeDefined()
+
+    // Skip (or a label saved): the view serves the next item.
+    await wrapper.setProps({ currentTaskId: 'p1' })
+    await flushPromises()
+    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('moves focus back to the title after the last item of Check 10', async () => {
     const { wrapper } = await mounted({ overrides: { listLlmSuggestions: vi.fn().mockResolvedValue([aiLabel(0), aiLabel(1)]) } })
 
