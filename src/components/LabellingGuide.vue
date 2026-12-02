@@ -63,7 +63,7 @@ const props = defineProps<{
   currentTaskId?: Id | null
   /** The item on screen is kept aside to test the model. */
   currentHoldout?: boolean
-  /** The workspace is saving a label. */
+  /** The workspace is saving a label or skipping, until the next item loads. */
   busy?: boolean
   /** Where Ready to train's Create model opens. */
   createModelHref?: string
@@ -822,6 +822,12 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
 // may no longer be the next ones the view serves, so it is worked out again.
 watch(() => props.currentTaskId, (next, previous) => {
   if (next !== previous && step.value === 'rest') llm.clearEstimate()
+})
+// While the workspace saves a label or skips (and loads the next item), the
+// next items are changing: no Start on the old ones, and an estimate worked
+// out meanwhile, or left by a save whose next item failed to load, goes too.
+watch(() => !!props.busy, () => {
+  if (step.value === 'rest') llm.clearEstimate()
 })
 
 /** Another choice of items: the estimate, and an error about the last choice, go. */

@@ -25,7 +25,8 @@ tagged `vX.Y.Z`.
   again." instead of estimating every pending item or an old list. Choosing
   other items clears an error about the last choice, and once the item on
   screen moves on (a label saved, or a Skip) the cost is worked out again, so
-  Start never sends an old sample.
+  Start never sends an old sample. Start is gone while the workspace saves or
+  skips, until the next item is on screen.
 
 ## [0.18.0] - 2026-11-27
 

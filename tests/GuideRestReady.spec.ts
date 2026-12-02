@@ -1222,6 +1222,43 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     wrapper.unmount()
   })
 
+  it('offers no Start while the workspace skips or saves, nor after one whose next item failed to load (BAIGLE #242)', async () => {
+    const adapter = createTestAdapter({
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      listAnnotationTasks: vi.fn().mockResolvedValue(Array.from({ length: 28 }, (_, i) => pendingTask(i))),
+      ...llmMethods({ getLlmAgreement: vi.fn().mockResolvedValue(passed) }),
+      estimateLlmAnnotation: vi.fn(async (_datasetId: string, taskIds?: string[]) => estimate({ tasks: taskIds?.length ?? 28 })),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: 'p0', busy: false,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = wrapper as unknown as Wrapper
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    await click(shown, 'Work out the cost')
+    expect(button(shown, 'Start labelling 2 items')).toBeDefined()
+
+    // Skip pressed: until the next item is on screen, Start is gone.
+    await wrapper.setProps({ busy: true })
+    await flushPromises()
+    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+
+    // The skip went through but the next item didn't load: the item on screen
+    // is unchanged, and the cost is still worked out again.
+    await wrapper.setProps({ busy: false })
+    await flushPromises()
+    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('moves focus back to the title after the last item of Check 10', async () => {
     const { wrapper } = await mounted({ overrides: { listLlmSuggestions: vi.fn().mockResolvedValue([aiLabel(0), aiLabel(1)]) } })
 
