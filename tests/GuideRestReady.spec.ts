@@ -1277,6 +1277,45 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     wrapper.unmount()
   })
 
+  it('sends nothing on Start when a Skip lands while Start reads the items left (BAIGLE #242)', async () => {
+    const tasks = Array.from({ length: 28 }, (_, i) => pendingTask(i))
+    const listAnnotationTasks = vi.fn().mockResolvedValue(tasks)
+    const adapter = createTestAdapter({
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      listAnnotationTasks,
+      ...llmMethods({ getLlmAgreement: vi.fn().mockResolvedValue(passed) }),
+      estimateLlmAnnotation: vi.fn(async (_datasetId: string, taskIds?: string[]) => estimate({ tasks: taskIds?.length ?? 28 })),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate: estimate({ tasks: 2 }) }),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: 'p0', busy: false,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = wrapper as unknown as Wrapper
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(2)
+    await click(shown, 'Work out the cost')
+
+    // Start's read answers with the list from before the Skip, which lands meanwhile.
+    let answer: (value: AnnotationTask[]) => void = () => {}
+    listAnnotationTasks.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await button(shown, 'Start labelling 2 items')!.trigger('click')
+    await wrapper.setProps({ busy: true })
+    await wrapper.setProps({ currentTaskId: 'p1', busy: false })
+    answer(tasks)
+    await flushPromises()
+
+    expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(shown)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
+    wrapper.unmount()
+  })
+
   it('moves focus back to the title after the last item of Check 10', async () => {
     const { wrapper } = await mounted({ overrides: { listLlmSuggestions: vi.fn().mockResolvedValue([aiLabel(0), aiLabel(1)]) } })
 
@@ -1488,6 +1527,41 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     expect(currentStep(wrapper).text()).toContain('Do the rest')
     expect(alerts(wrapper).join(' ')).not.toContain('Labelling stopped after 9 of 28')
     expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+})
+
+describe('the item on screen while the guide shows and the Model orders the queue (BAIGLE #242)', () => {
+  const round = (number: number, status: string) => ({
+    number, status, strategy: 'prediction_entropy', model_id: null, job_id: null, labels_used: null, metrics: null, error: null, created_at: '', completed_at: null,
+  })
+  const loop = (number: number, status: string) => ({
+    active: true, strategy: 'prediction_entropy', seed_source: 'random', batch_size: 20, min_per_class: 5, model_id: null,
+    round: round(number, status), label_counts: {}, typed_labels: false,
+    retrain: { new_labels: 0, allowed: false, suggested: false, classes_short: {}, needs_second_label: false, labels_total: 12, label_cap: 100, classes_left_out: [], classes_unseen: [], classes_to_train: 2, labels_needed: 0 },
+    holdout: { percent: 20, size: 10, labelled: 0, label_counts: {}, needed: 10, verification: null },
+  })
+
+  it("loads the queue's new first item when a round reorders it, so it is the first of the next N", async () => {
+    let state = loop(1, 'training')
+    const first = { ...item, id: 't9', item_index: 9, text: 'Clause nine.' }
+    const getNextAnnotationTask = vi.fn().mockResolvedValue({ task: item, stats: { total: 40, annotated: 12, percentage: 30 } })
+    const { wrapper } = await mounted({
+      overrides: {
+        getNextAnnotationTask,
+        getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+        getActiveLearningState: vi.fn(async () => state as never),
+      },
+    })
+    expect(wrapper.text()).toContain('Row 1 of the Dataset')
+
+    // The round finishes and its scores put row 10 first.
+    getNextAnnotationTask.mockResolvedValue({ task: first, stats: { total: 40, annotated: 12, percentage: 30 } })
+    state = loop(2, 'labelling')
+    await poll()
+
+    expect(guide(wrapper).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Row 10 of the Dataset')
     wrapper.unmount()
   })
 })

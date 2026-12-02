@@ -21,6 +21,7 @@ import {
   type GuidePreference,
   type GuideStepKey,
 } from '../annotation/guide'
+import { useActiveLearning } from '../composables/useActiveLearning'
 import { useAnnotation } from '../composables/useAnnotation'
 import { taskTypeLabel } from './modelCatalogData'
 import ActiveLearningPanel from './ActiveLearningPanel.vue'
@@ -141,6 +142,25 @@ const guidePreference = ref<GuidePreference>(null)
 const guideStepKey = ref<GuideStepKey | null>(null)
 const guideOpen = ref(false)
 const showGuide = computed(() => guideAvailable.value && guideOpen.value)
+
+// With the guide shown, the loop panel (and its watch on the Model's rounds) is
+// hidden, but a round still reorders the queue: follow it here and load the
+// queue's first item when it lands, so the item on screen is the first of Do
+// the rest's next N items (BAIGLE #242).
+const guideLoop = adapter.value?.getActiveLearningState
+  ? useActiveLearning(adapter.value, inject<number>('vmlb:pollInterval', 3000), () => {
+      if (showGuide.value) void reload()
+    })
+  : null
+const followedLoop = computed(() => (showGuide.value && showLoop.value && props.datasetId ? props.datasetId : null))
+watch(followedLoop, (id) => {
+  if (id) void guideLoop?.refresh(id)
+  else guideLoop?.stop()
+}, { immediate: true })
+// A saved label can set a round off: read the loop again, as the panel does.
+watch(labelsVersion, () => {
+  if (followedLoop.value) void guideLoop?.refreshCounts(followedLoop.value)
+})
 /** Each label's sentence, shown beside the labels while labelling. */
 const labelDescriptions = ref<Record<string, string>>({})
 const describedLabels = computed(() =>

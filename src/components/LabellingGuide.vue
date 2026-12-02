@@ -821,14 +821,18 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
 // The item on screen moved on (a label saved, or a Skip): the estimate's items
 // may no longer be the next ones the view serves, so it is worked out again.
 watch(() => props.currentTaskId, (next, previous) => {
-  if (next !== previous && step.value === 'rest' && !restBusy.value) llm.clearEstimate()
+  if (next === previous || step.value !== 'rest') return
+  if (restBusy.value) movedDuringStart = true
+  else llm.clearEstimate()
 })
 // While the workspace saves a label or skips (and loads the next item), the
 // next items are changing: no Start on the old ones, and an estimate worked
 // out meanwhile, or left by a save whose next item failed to load, goes too.
 watch(() => !!props.busy, () => {
-  // Not once Start is on its way: Start checks the items itself.
-  if (step.value === 'rest' && !restBusy.value) llm.clearEstimate()
+  if (step.value !== 'rest') return
+  // Once Start is on its way, Start checks the items itself.
+  if (restBusy.value) movedDuringStart = true
+  else llm.clearEstimate()
 })
 
 /** Another choice of items: the estimate, and an error about the last choice, go. */
@@ -837,12 +841,14 @@ function changeRest() {
   restError.value = null
 }
 
-/** Nothing is sent: the server counts the tokens. */
 /** The choice and the items the latest estimate was worked out for: Start
  * checks they are still the ones to label. */
 let estimated: { scope: RestScope; ids: Id[] | undefined } | null = null
 let estimatesAsked = 0
+/** A save or Skip in the workspace while Start checks the items. */
+let movedDuringStart = false
 
+/** Nothing is sent: the server counts the tokens. */
 async function estimateRest(scope: RestScope) {
   restEstimating.value = true
   restError.value = null
@@ -872,6 +878,8 @@ async function startRest() {
   if (props.busy) return
   restBusy.value = true
   restError.value = null
+  movedDuringStart = false
+  const onScreen = props.currentTaskId
   try {
     const sample = estimated
     if (sample) {
@@ -883,7 +891,13 @@ async function startRest() {
         restError.value = err instanceof Error ? err.message : "Couldn't read the items still to label. Try again."
         return
       }
-      if (props.busy || !sameIds(now, sample.ids)) {
+      // Nothing left for the AI: the step says so itself.
+      if (now && !now.length) {
+        llm.clearEstimate()
+        return
+      }
+      // A save or Skip meanwhile moves the queue on, even when the read came first.
+      if (props.busy || movedDuringStart || props.currentTaskId !== onScreen || !sameIds(now, sample.ids)) {
         llm.clearEstimate()
         restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
         return

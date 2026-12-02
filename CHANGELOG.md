@@ -28,8 +28,11 @@ tagged `vX.Y.Z`.
   Start never sends an old sample. Start is gone while the workspace saves or
   skips, until the next item is on screen, and Start itself reads the items
   left again: if they changed since the cost was worked out (a label saved, a
-  Skip, an AI label accepted in Check), it sends nothing and asks for the cost
-  again.
+  Skip, an AI label accepted in Check, also one landing while Start reads),
+  it sends nothing and asks for the cost again. While the guide shows, the
+  workspace follows the Model-led loop itself and loads the queue's new first
+  item when a round reorders it, so the item on screen is the first of the
+  next N. `useActiveLearning` returns `stop`.
 
 ## [0.18.0] - 2026-11-27
 

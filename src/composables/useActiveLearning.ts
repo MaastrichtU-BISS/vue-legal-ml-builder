@@ -140,5 +140,5 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   onUnmounted(stopPolling)
 
-  return { state, activeLoop, settings, error, refusal, isBusy, supported, refresh, refreshCounts, start, setStrategy, correctLabel, retrain, verify }
+  return { state, activeLoop, settings, error, refusal, isBusy, supported, refresh, refreshCounts, start, setStrategy, correctLabel, retrain, verify, stop: stopPolling }
 }
