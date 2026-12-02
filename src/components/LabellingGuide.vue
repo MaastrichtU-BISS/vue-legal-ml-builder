@@ -794,6 +794,10 @@ function loadRest(): Promise<boolean> {
  * throws rather than fall back to an old list or to every pending item, and so
  * does a sample the AI has already answered in full. Undefined (every pending
  * item) only when the adapter can't list them. */
+const REQUEUED = 'The order of the items changed, so the next item is shown again. Work out the cost again.'
+/** Set when the items left show the item on screen isn't the queue's first. */
+let requeueWanted = false
+
 async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (!props.adapter.listAnnotationTasks) return undefined
   let reading = loadRest()
@@ -805,12 +809,15 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
     read = await reading
   }
   if (!read || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
-  // The item on screen, when it is one of the queue's, is its first: else the
-  // queue moved on (a rescore, a reply arriving late) and the view loads it again.
+  // The item on screen is the queue's first, or the queue moved on (a rescore,
+  // a reply arriving late, a Skip whose next item didn't load): the caller has
+  // the view load the first, once its own message shows. Not for held-back
+  // items, nor while a save or Skip is under way (the list may predate it).
   const onScreen = props.currentTaskId
-  if (onScreen != null && restTasks.value.length && restTasks.value[0].id !== onScreen && restTasks.value.some((t) => t.id === onScreen)) {
-    emit('requeue')
-    throw new Error('The order of the items changed, so the next item is shown again. Work out the cost again.')
+  const first = restTasks.value[0]
+  if (!props.busy && !props.currentHoldout && first && (onScreen == null || (first.id !== onScreen && restTasks.value.some((t) => t.id === onScreen)))) {
+    requeueWanted = true
+    throw new Error(REQUEUED)
   }
   const open = labellable.value ?? restTasks.value
   if (scope.count === null) return open.map((t) => t.id)
@@ -864,6 +871,7 @@ async function estimateRest(scope: RestScope) {
   restNotice.value = ''
   const asked = ++estimatesAsked
   estimated = null
+  requeueWanted = false
   try {
     const sample = async () => {
       const ids = await restIds(scope)
@@ -871,7 +879,10 @@ async function estimateRest(scope: RestScope) {
       return ids
     }
     // An estimate left behind (cleared or asked again) leaves the error alone.
-    if (await llm.estimateJob(props.datasetId, sample)) restError.value = llm.error.value
+    const current = await llm.estimateJob(props.datasetId, sample)
+    if (current) restError.value = llm.error.value
+    // Only once the message shows: the reload moves the item on screen.
+    if (current && requeueWanted && asked === estimatesAsked) emit('requeue')
   } finally {
     restEstimating.value = false
   }
@@ -893,11 +904,18 @@ async function startRest() {
     const sample = estimated
     if (sample) {
       let now: Id[] | undefined
+      requeueWanted = false
       try {
         now = await restIds(sample.scope)
       } catch (err) {
         llm.clearEstimate()
+        // A save or Skip meanwhile explains it: the view has moved on already.
+        if (props.busy || movedDuringStart || props.currentTaskId !== onScreen) {
+          restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
+          return
+        }
         restError.value = err instanceof Error ? err.message : "Couldn't read the items still to label. Try again."
+        if (requeueWanted) emit('requeue')
         return
       }
       // Nothing left for the AI: the step says so itself.

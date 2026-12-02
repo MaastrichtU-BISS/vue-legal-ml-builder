@@ -1312,7 +1312,7 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await flushPromises()
 
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(shown).join(' ')).toMatch(/ again\.$/)
+    expect(alerts(shown)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
     wrapper.unmount()
   })
 
@@ -1570,6 +1570,45 @@ describe('the item on screen while the guide shows and the Model orders the queu
     round: round(number, status), label_counts: {}, typed_labels: false,
     retrain: { new_labels: 0, allowed: false, suggested: false, classes_short: {}, needs_second_label: false, labels_total: 12, label_cap: 100, classes_left_out: [], classes_unseen: [], classes_to_train: 2, labels_needed: 0 },
     holdout: { percent: 20, size: 10, labelled: 0, label_counts: {}, needed: 10, verification: null },
+  })
+
+  it('says why, then has the workspace load the first item, when the item on screen is no longer first', async () => {
+    // A rescore put p1 first while the workspace still shows p0.
+    const scoredTasks = Array.from({ length: 28 }, (_, i) => ({ ...pendingTask(i), score: i === 1 ? 0.9 : null }))
+    const getNextAnnotationTask = vi.fn()
+      .mockResolvedValueOnce({ task: pendingTask(0), stats: { total: 40, annotated: 12, percentage: 30 } })
+      .mockResolvedValue({ task: pendingTask(1), stats: { total: 40, annotated: 12, percentage: 30 } })
+    const { adapter, wrapper } = await mounted({
+      overrides: { getNextAnnotationTask, listAnnotationTasks: vi.fn().mockResolvedValue(scoredTasks), estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate({ tasks: 1 })) },
+    })
+    await wrapper.find('input[type="radio"][value="next"]').setValue(true)
+    await wrapper.find('input[type="number"]').setValue(1)
+    await click(wrapper, 'Work out the cost')
+
+    expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
+    expect(alerts(wrapper)).toContain('The order of the items changed, so the next item is shown again. Work out the cost again.')
+    expect(getNextAnnotationTask).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Row 2 of the Dataset')
+    wrapper.unmount()
+  })
+
+  it('leaves a skipped item under review on screen when a round lands', async () => {
+    let state = loop(1, 'training')
+    const skipped = { ...item, status: 'skipped' as const }
+    const getNextAnnotationTask = vi.fn().mockResolvedValue({ task: skipped, stats: { total: 40, annotated: 12, percentage: 30 } })
+    const { wrapper } = await mounted({
+      overrides: {
+        getNextAnnotationTask,
+        getActiveLearningSettings: vi.fn().mockResolvedValue(null),
+        getActiveLearningState: vi.fn(async () => state as never),
+      },
+    })
+    const loads = getNextAnnotationTask.mock.calls.length
+    state = loop(2, 'labelling')
+    await poll()
+
+    expect(getNextAnnotationTask).toHaveBeenCalledTimes(loads)
+    wrapper.unmount()
   })
 
   it("loads the queue's new first item when a round reorders it, so it is the first of the next N", async () => {

@@ -150,7 +150,8 @@ const showGuide = computed(() => guideAvailable.value && guideOpen.value)
 const guideLoop = adapter.value?.getActiveLearningState
   ? useActiveLearning(adapter.value, inject<number>('vmlb:pollInterval', 3000), () => {
       // The loop is followed only while the guide shows (see below); never when hidden.
-      if (!hidden.value) void reload()
+      // Not over a skipped item under review: a reload would drop it unanswered.
+      if (!hidden.value && task.value?.status !== 'skipped') void reload()
     })
   : null
 const followedLoop = computed(() => (!hidden.value && showGuide.value && showLoop.value && props.datasetId ? props.datasetId : null))

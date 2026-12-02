@@ -87,24 +87,27 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
     })
   }
 
-  async function run(action: () => Promise<void>, fallback: string) {
+  /** Runs an action of session `mine`: once a later session has begun, its
+   * failure or its end no longer shows (another Dataset's request may be on its way). */
+  async function run(mine: number, action: () => Promise<void>, fallback: string) {
     isBusy.value = true
     error.value = null
     refusal.value = null
     try {
       await action()
     } catch (err) {
+      if (mine !== session) return
       error.value = err instanceof Error ? err.message : fallback
       refusal.value = err instanceof Error ? (err as LlmRefusalError) : null
     } finally {
-      isBusy.value = false
+      if (mine === session) isBusy.value = false
     }
   }
 
   async function refresh(datasetId: Id) {
     if (!supported) return
     const mine = adopt(datasetId)
-    await run(async () => {
+    await run(mine, async () => {
       const next = await adapter.getActiveLearningState!(datasetId)
       if (mine !== session) return
       state.value = next
@@ -122,7 +125,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   function start(datasetId: Id, options: ActiveLearningStartOptions) {
     const mine = adopt(datasetId)
-    return run(async () => {
+    return run(mine, async () => {
       const next = await adapter.startActiveLearning!(datasetId, options)
       if (mine !== session) return
       state.value = next
@@ -132,7 +135,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   function setStrategy(datasetId: Id, strategy: string) {
     const mine = adopt(datasetId)
-    return run(async () => {
+    return run(mine, async () => {
       const next = await adapter.setActiveLearningStrategy!(datasetId, strategy)
       if (mine === session) state.value = next
     }, 'Failed to change how items are chosen')
@@ -140,7 +143,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   function correctLabel(datasetId: Id, from: string, to: string) {
     const mine = adopt(datasetId)
-    return run(async () => {
+    return run(mine, async () => {
       const next = await adapter.correctActiveLearningLabel!(datasetId, from, to)
       if (mine === session) state.value = next
     }, 'Failed to correct the label')
@@ -148,7 +151,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
 
   function retrain(datasetId: Id) {
     const mine = adopt(datasetId)
-    return run(async () => {
+    return run(mine, async () => {
       await adapter.retrainActiveLearning!(datasetId)
       if (mine !== session) return
       const next = await adapter.getActiveLearningState!(datasetId)
@@ -161,7 +164,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
   /** The check runs on the worker, so its result arrives through the state. */
   function verify(datasetId: Id) {
     const mine = adopt(datasetId)
-    return run(async () => {
+    return run(mine, async () => {
       await adapter.verifyActiveLearning!(datasetId)
       if (mine !== session) return
       stopPolling()
@@ -184,6 +187,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
   function stop() {
     currentId = null
     session += 1
+    isBusy.value = false
     stopPolling()
   }
 

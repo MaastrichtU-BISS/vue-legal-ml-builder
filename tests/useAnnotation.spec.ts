@@ -25,4 +25,22 @@ describe('useAnnotation loadNext (BAIGLE #242)', () => {
     expect(annotation.task.value?.id).toBe('new')
     expect(annotation.isLoading.value).toBe(false)
   })
+
+  it('takes an item it skipped off the screen when the next one fails to load, rather than leave it standing for the queue', async () => {
+    let calls = 0
+    const adapter = createTestAdapter({
+      getNextAnnotationTask: vi.fn(() => {
+        calls += 1
+        return calls === 1 ? Promise.resolve({ task: task('a', 0), stats }) : Promise.reject(new Error('Network down'))
+      }) as never,
+      skipAnnotation: vi.fn().mockResolvedValue({}),
+    })
+    const annotation = useAnnotation(adapter)
+    await annotation.loadNext('p1', 'ds-1')
+    expect(annotation.task.value?.id).toBe('a')
+
+    expect(await annotation.skip('p1', 'ds-1')).toBe(true)
+    expect(annotation.task.value).toBeNull()
+    expect(annotation.error.value).toBeTruthy()
+  })
 })

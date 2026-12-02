@@ -145,4 +145,26 @@ describe('useActiveLearning sessions (BAIGLE #242)', () => {
     expect(reordered).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it("shows nothing of a late failure for the Dataset left behind", async () => {
+    let failA: (err: Error) => void = () => {}
+    let answerB: (value: unknown) => void = () => {}
+    const getActiveLearningState = vi.fn((id: string) =>
+      id === 'A' ? new Promise((_resolve, reject) => (failA = reject)) : new Promise((resolve) => (answerB = resolve)),
+    )
+    const adapter = createTestAdapter({ getActiveLearningState: getActiveLearningState as never, getActiveLearningSettings: vi.fn().mockResolvedValue(null) })
+    const { wrapper, loop } = host(adapter)
+
+    const a = loop().refresh('A')
+    const b = loop().refresh('B')
+    failA(new Error('A went wrong'))
+    await a
+    expect(loop().error.value).toBeNull()
+    expect(loop().isBusy.value).toBe(true) // B's read is still on its way
+    answerB({ active: false })
+    await b
+    expect(loop().isBusy.value).toBe(false)
+    wrapper.unmount()
+  })
 })
+

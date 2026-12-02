@@ -25,24 +25,28 @@ export function useAnnotation(adapter: MLAdapter) {
   /** Only the latest load sets the item: a reply arriving late (asked before a
    * rescore) never puts an older item back. */
   let loads = 0
-  async function loadNext(projectId: Id, datasetId?: Id) {
+  /** Resolves false when this load failed and no later one has begun. */
+  async function loadNext(projectId: Id, datasetId?: Id): Promise<boolean> {
     const asked = ++loads
     isLoading.value = true
     error.value = null
     try {
       let result = await fetchNext(projectId, datasetId)
-      if (asked !== loads) return
+      if (asked !== loads) return true
       if (!result.task && holdout.value) {
         holdout.value = false
         result = await fetchNext(projectId, datasetId)
-        if (asked !== loads) return
+        if (asked !== loads) return true
       }
       const next = result.task ?? skippedToReview.value[0] ?? null
       skippedToReview.value = skippedToReview.value.filter((item) => item.id !== next?.id)
       task.value = next
       stats.value = result.stats
+      return true
     } catch (err) {
-      if (asked === loads) fail(err, 'Failed to load annotation task')
+      if (asked !== loads) return true
+      fail(err, 'Failed to load annotation task')
+      return false
     } finally {
       if (asked === loads) isLoading.value = false
     }
@@ -66,7 +70,9 @@ export function useAnnotation(adapter: MLAdapter) {
     error.value = null
     try {
       await action()
-      await loadNext(projectId, datasetId)
+      // Saved or skipped, the item is done: if the next didn't load, it goes
+      // from the screen rather than stand in for the queue's first.
+      if (!(await loadNext(projectId, datasetId))) task.value = null
       return true
     } catch (err) {
       // The item stays on screen, so the work is not lost.
