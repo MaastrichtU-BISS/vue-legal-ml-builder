@@ -733,6 +733,9 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
 
     expect(currentStep(wrapper).text()).toContain('Do the rest')
     expect(alerts(wrapper).join(' ')).not.toContain(words)
+    // The stopped job is put aside too: Do the rest asks for no consent again.
+    expect(currentStep(wrapper).text()).not.toContain('Confirm that')
+    expect(currentStep(wrapper).text()).not.toContain('Labelling stopped')
     wrapper.unmount()
   })
 

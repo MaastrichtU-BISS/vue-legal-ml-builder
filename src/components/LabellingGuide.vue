@@ -481,8 +481,20 @@ async function connectKey(key: LlmKeyInput) {
   await llm.saveKey(props.datasetId, key)
   if (llm.error.value) return { message: llm.error.value, code: llm.errorCode.value }
   keyFailure.value = null
-  providerChanged.value = null
+  putAsideProviderChange()
   return null
+}
+
+/** A job stopped because its provider changed is done with once the student
+ * has dealt with it: its words go, and Do the rest would otherwise ask for the
+ * same consent again. The labels it made stay on the server. */
+function putAsideProviderChange() {
+  providerChanged.value = null
+  const job = llm.job.value
+  if (job?.status === 'failed' && job.code === 'destination_changed') {
+    llm.clearJob()
+    writeGuideJob(props.datasetId, null)
+  }
 }
 
 /** Step 2's Allow. Set before the step changes, so Show it how opens with
@@ -496,12 +508,7 @@ async function allowSending() {
   detailsOpen.value = true
   await llm.acknowledge(props.datasetId)
   if (!llm.error.value) {
-    providerChanged.value = null
-    const job = llm.job.value
-    if (job?.status === 'failed' && job.code === 'destination_changed') {
-      llm.clearJob()
-      writeGuideJob(props.datasetId, null)
-    }
+    putAsideProviderChange()
     return null
   }
   justConnected.value = false
