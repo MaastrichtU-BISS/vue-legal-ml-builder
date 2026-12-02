@@ -853,4 +853,31 @@ describe('LLM assistance: labelling many items at once', () => {
     expect(panel(wrapper).find('[role="alert"]').text()).toContain(words)
     wrapper.unmount()
   })
+
+  it('puts the stopped job aside once sending to the new provider is allowed, so its old words go (BAIGLE #233)', async () => {
+    vi.useFakeTimers()
+    const words = 'The AI provider changed since this job started. Confirm that this project\'s text may be sent to api.openai.com, then start the job again.'
+    const getLlmStatus = vi.fn().mockResolvedValue(llmStatus())
+    const { wrapper } = await mounted({
+      getLlmStatus,
+      estimateLlmAnnotation: vi.fn().mockResolvedValue(estimate),
+      startLlmAnnotation: vi.fn().mockResolvedValue({ job_id: 'job-1', estimate }),
+      getLlmJob: vi.fn().mockResolvedValue({ status: 'failed', total: 3, done: 0, error: words, code: 'destination_changed', destination: 'api.openai.com' }),
+      acknowledgeLlmDestination: vi.fn().mockResolvedValue({ destination: 'api.openai.com', created_at: '' }),
+    })
+
+    await click(wrapper, 'Estimate the cost')
+    await click(wrapper, 'Start labelling 3 items')
+    const changed = llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false })
+    getLlmStatus.mockResolvedValue(changed)
+    await vi.advanceTimersByTimeAsync(3000)
+
+    getLlmStatus.mockResolvedValue({ ...changed, acknowledged: true })
+    await click(wrapper, 'Allow sending to api.openai.com')
+
+    expect(section(wrapper).exists()).toBe(true)
+    expect(panel(wrapper).text()).not.toContain('Confirm that')
+    expect(panel(wrapper).text()).not.toContain('The AI provider changed')
+    wrapper.unmount()
+  })
 })

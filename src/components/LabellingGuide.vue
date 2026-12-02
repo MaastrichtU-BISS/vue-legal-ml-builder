@@ -32,7 +32,7 @@ import {
 } from '../annotation/guide'
 import { count } from '../annotation/annotationState'
 import { newestFirst, queueOrder, waitingSuggestion } from '../annotation/llmAssist'
-import { useLlmAssist } from '../composables/useLlmAssist'
+import { stoppedForProviderChange, useLlmAssist } from '../composables/useLlmAssist'
 import type { AnnotationStats, AnnotationTask, Dataset, Id, LlmJob, LlmKeyInput, LlmSuggestion, MLAdapter, RefusalError } from '../types'
 import GuideConnectStep from './GuideConnectStep.vue'
 import GuideImproveStep from './GuideImproveStep.vue'
@@ -475,26 +475,24 @@ async function onLabelsSaved(saved: { dataset: Dataset; labels: string[]; descri
 }
 
 /** Step 2: saves the key through the guide's own LLM state. A key saved
- * again ends a key failure that sent the student back here, and the words of
- * a job stopped for the old provider. */
+ * again ends a key failure that sent the student back here; once sending to
+ * its provider is allowed, it ends a job stopped for the old provider too. */
 async function connectKey(key: LlmKeyInput) {
+  const stopped = stoppedForProviderChange(llm.job.value)
   await llm.saveKey(props.datasetId, key)
   if (llm.error.value) return { message: llm.error.value, code: llm.errorCode.value }
   keyFailure.value = null
-  putAsideProviderChange()
+  afterProviderChange(stopped)
   return null
 }
 
-/** A job stopped because its provider changed is done with once the student
- * has dealt with it: its words go, and Do the rest would otherwise ask for the
- * same consent again. The labels it made stay on the server. */
-function putAsideProviderChange() {
+/** A job stopped because its provider changed is done with once sending to
+ * the provider in use is allowed: the LLM state puts it aside, and its words
+ * and the guide's record of it go with it. Until then they stay, saying why. */
+function afterProviderChange(stopped: boolean) {
+  if (!status.value?.acknowledged) return
   providerChanged.value = null
-  const job = llm.job.value
-  if (job?.status === 'failed' && job.code === 'destination_changed') {
-    llm.clearJob()
-    writeGuideJob(props.datasetId, null)
-  }
+  if (stopped && !llm.job.value) writeGuideJob(props.datasetId, null)
 }
 
 /** Step 2's Allow. Set before the step changes, so Show it how opens with
@@ -506,9 +504,10 @@ async function allowSending() {
   const wasOpen = detailsOpen.value
   justConnected.value = true
   detailsOpen.value = true
+  const stopped = stoppedForProviderChange(llm.job.value)
   await llm.acknowledge(props.datasetId)
   if (!llm.error.value) {
-    putAsideProviderChange()
+    afterProviderChange(stopped)
     return null
   }
   justConnected.value = false
@@ -1017,22 +1016,31 @@ async function resumeStoredJob() {
  * student moves on to another step. */
 const providerChanged = ref<string | null>(null)
 function noteProviderChange(job: LlmJob | null) {
-  if (job?.status === 'failed' && job.code === 'destination_changed' && job.error?.trim()) providerChanged.value = job.error.trim()
+  if (stoppedForProviderChange(job) && job?.error?.trim()) providerChanged.value = job.error.trim()
 }
 /** Do the rest shows a stopped job's words itself. */
 const providerChangedShown = computed(
   () => !!providerChanged.value && !(step.value === 'rest' && llm.job.value?.status === 'failed'),
 )
-/** The step the words were first shown on: moving on from it drops them. */
+/** The words are on screen: as the banner, or in Do the rest's own view of
+ * the stopped job. Not while the guide still loads, when the step can change
+ * before anything is shown. */
+const providerChangedSeen = computed(
+  () =>
+    showing.value === 'ready' &&
+    (providerChangedShown.value ||
+      (!!providerChanged.value && step.value === 'rest' && (llm.job.value?.status === 'failed' || llm.job.value?.status === 'provider_limited'))),
+)
+/** The step the words were first seen on: moving on from it drops them. */
 let providerChangedOn: GuideStepKey | null = null
-watch(providerChangedShown, (shown) => {
-  if (shown && providerChangedOn === null) providerChangedOn = step.value
+watch(providerChangedSeen, (seen) => {
+  if (seen && providerChangedOn === null) providerChangedOn = step.value
 })
 watch(providerChanged, (value) => {
   if (!value) providerChangedOn = null
 })
-watch(step, (value) => {
-  if (providerChangedOn !== null && value !== providerChangedOn) providerChanged.value = null
+watch([step, showing], ([value, state]) => {
+  if (state === 'ready' && providerChangedOn !== null && value !== providerChangedOn) providerChanged.value = null
 })
 
 watch(() => llm.job.value?.status, (value) => {

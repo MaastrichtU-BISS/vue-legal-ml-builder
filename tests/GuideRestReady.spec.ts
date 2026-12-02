@@ -754,6 +754,83 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
     expect(alerts(wrapper).join(' ')).not.toContain(words)
     wrapper.unmount()
   })
+
+  it('keeps the stopped job and its words when a key is saved for a provider not allowed yet, until sending is allowed (council round 3)', async () => {
+    const { wrapper, getLlmStatus } = await stoppedOnNewModel(llmStatus({ destination: 'api.openai.com', model: 'gpt-x', acknowledged: false }), {
+      acknowledgeLlmDestination: vi.fn().mockResolvedValue({ destination: 'api.example.com', created_at: '' }),
+    })
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+    await click(wrapper, 'Use my own key instead')
+
+    const own = llmStatus({ mode: 'byok', destination: 'api.example.com', acknowledged: false, remaining_tokens: null, key: { base_url: 'https://api.example.com/v1', model: 'mistral-small' } })
+    getLlmStatus.mockResolvedValue(own)
+    await wrapper.find('input[type="password"]').setValue('sk-new')
+    await wrapper.find('form.vmlb-guide-key').trigger('submit')
+    await flushPromises()
+
+    expect(currentStep(wrapper).text()).toContain('Connect AI')
+    expect(alerts(wrapper).join(' ')).toContain(words)
+
+    getLlmStatus.mockResolvedValue({ ...own, acknowledged: true })
+    await click(wrapper, 'Allow sending to api.example.com')
+
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+    expect(wrapper.text()).not.toContain('Confirm that')
+    expect(wrapper.text()).not.toContain('Labelling stopped')
+    expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('shows the words once on the step the guide settles on when the stopped job is picked up before the counts load (council round 3)', async () => {
+    localStorage.setItem('vmlb-guide-job:ds-1', 'job-1')
+    let answer: (value: { task: typeof item; stats: AnnotationStats }) => void = () => undefined
+    const { wrapper } = await mounted({
+      overrides: {
+        getNextAnnotationTask: vi.fn(() => new Promise((resolve) => { answer = resolve })),
+        // A new model with no check passed yet: while the counts load, the guide would be on Try it.
+        getLlmStatus: vi.fn().mockResolvedValue(llmStatus({ destination: 'api.openai.com', model: 'gpt-x' })),
+        getLlmJob: vi.fn().mockResolvedValue(stopped),
+      },
+    })
+    expect(guide(wrapper).find('.vmlb-guide-skeleton').exists()).toBe(true)
+
+    // Nothing is left to label: the guide settles on Ready to train.
+    answer({ task: item, stats: { total: 40, annotated: 40, percentage: 100 } })
+    await flushPromises()
+
+    expect(currentStep(wrapper).text()).toContain('Ready to train')
+    expect(alerts(wrapper).filter((a) => a.includes(words))).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('leaves no stale words on Ready to train once the student finishes by hand after a stopped job (council round 3)', async () => {
+    localStorage.setItem('vmlb-guide-job:ds-1', 'job-1')
+    const getNextAnnotationTask = vi.fn().mockResolvedValue({ task: item, stats: { total: 13, annotated: 12, percentage: 92 } })
+    let job: LlmJob = { status: 'running', total: 1, done: 0, created: 0 }
+    const { wrapper } = await mounted({
+      overrides: {
+        getNextAnnotationTask,
+        listAnnotationTasks: vi.fn().mockResolvedValue([pendingTask(0)]),
+        getLlmJob: vi.fn(async () => job),
+      },
+    })
+    expect(currentStep(wrapper).text()).toContain('Do the rest')
+
+    // It stops on Do the rest, which says why itself.
+    job = { ...stopped, total: 1, done: 0, created: 0 } as LlmJob
+    await poll()
+    expect(alerts(wrapper).filter((a) => a.includes(words))).toHaveLength(1)
+
+    // The student labels the last item by hand.
+    getNextAnnotationTask.mockResolvedValue({ task: null, stats: { total: 13, annotated: 13, percentage: 100 } })
+    const onSave = wrapper.findComponent(AnnotatorView).props('onSave') as (a: unknown) => Promise<void>
+    await onSave({ document_annotations: [{ label: 'Civil' }], span_annotations: [] })
+    await flushPromises()
+
+    expect(currentStep(wrapper).text()).toContain('Ready to train')
+    expect(wrapper.text()).not.toContain(words)
+    wrapper.unmount()
+  })
 })
 
 describe('step 5, Do the rest: when the AI has finished', () => {
