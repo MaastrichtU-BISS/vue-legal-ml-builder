@@ -425,7 +425,7 @@ async function onLabelHoldout() {
     </div>
 
     <!-- How much to label and how to label well: open on a first visit. -->
-    <LabellingTips v-if="controls" />
+    <LabellingTips v-if="controls" :ai-help="guideAvailable" :entities="controls === 'entities'" />
 
     <!-- The guide is the one next action while it shows; ordering by the Model
          stays in the hidden-guide (expert) view. -->
@@ -584,7 +584,7 @@ async function onLabelHoldout() {
     <div v-else-if="screenState === ANNOTATION_STATE.FINISHED" class="vmlb-empty">
       <Icon name="check" size="2rem" class="vmlb-empty-icon" />
       <p class="vmlb-empty-title">Every text instance has a label</p>
-      <p>{{ annotated }} of {{ count(total, 'text instance') }} are labelled. Review labels to change any of them.</p>
+      <p>{{ annotated }} of {{ count(total, 'text instance') }} {{ annotated === 1 ? 'is' : 'are' }} labelled. Review labels to change any of them.</p>
       <a v-if="backHref" :href="backHref" class="vmlb-btn-primary">Back to Project</a>
     </div>
 

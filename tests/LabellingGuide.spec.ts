@@ -1976,7 +1976,7 @@ describe('step 4, Try it: improving the descriptions', () => {
 
     expect(currentStep(wrapper).text()).toContain('Try it')
     expect(stepHeading(wrapper).text()).toBe('Make your descriptions clearer')
-    expect(guide(wrapper).text()).toContain('You agreed with the AI on 21 of 30 (70%). You need to agree with it 80% of the time before it can label the rest.')
+    expect(guide(wrapper).text()).toContain('You agreed with the AI on 21 of 30 (70%). You need to agree with it at least 80% of the time before it can label the rest.')
     const rows = guide(wrapper).findAll('li').filter((li) => li.text().includes('A fine is due for late filing.'))
     expect(rows).toHaveLength(1)
     expect(rows[0].text()).toContain('Your label: Civil')
@@ -2079,7 +2079,7 @@ describe('step 4, Try it: improving the descriptions', () => {
 })
 
 describe('phones: the folded Try it', () => {
-  it('reads Step 4 of 6 · Agreed X of Y, with the suggestion outside the folded part', async () => {
+  it('reads Step 4 of 6 · X of N checked, with the suggestion outside the folded part', async () => {
     localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
     const { wrapper } = await mounted({
       labels: ['Civil', 'Criminal'],
@@ -2092,7 +2092,7 @@ describe('phones: the folded Try it', () => {
     })
 
     const details = button(wrapper, 'Details')!
-    expect(details.element.parentElement!.textContent).toContain('Step 4 of 6 · Agreed 17 of 20')
+    expect(details.element.parentElement!.textContent).toContain('Step 4 of 6 · 20 of 30 checked')
     const body = wrapper.find(`#${details.attributes('aria-controls')}`)
     expect(body.text()).toContain('Try the AI on a few text instances')
     const accept = button(wrapper, 'Accept Criminal')!

@@ -118,12 +118,22 @@ export function agreementLow(agreement: LlmAgreement | null): boolean {
 export function agreementLine(agreement: LlmAgreement | null): string {
   if (!agreement) return 'Each answer counts toward the check.'
   const { checked, agreed, min_sample: minSample } = agreement
-  const progress = `${checked} of ${Math.max(minSample, checked)} checked.`
-  const agreedLine = checked ? ` You agreed with the AI on ${agreed} of them.` : ''
+  const progress = `${checkedCount(agreement)}.`
+  const agreedLine = checked === 1
+    ? (agreed ? ' You agreed with the AI on it.' : ' You picked a different label from the AI.')
+    : checked ? ` You agreed with the AI on ${agreed} of them.` : ''
   const left = Math.max(minSample - checked, 0)
   if (left > 0) return `${progress}${agreedLine} ${left} more to check before it can label the rest.`
   const threshold = Math.round(agreement.threshold * 100)
   return `${progress}${agreedLine} You need to agree with it at least ${threshold}% of the time before it can label the rest.`
+}
+
+/** How many answers are checked against the server's sample size: "12 of 30
+ * checked", and past the sample "34 checked (30 needed)", so the target never
+ * seems to grow. */
+export function checkedCount(agreement: Pick<LlmAgreement, 'checked' | 'min_sample'>): string {
+  const { checked, min_sample: minSample } = agreement
+  return checked <= minSample ? `${checked} of ${minSample} checked` : `${checked} checked (${minSample} needed)`
 }
 
 /** One label's count in Show it how, and the count it can still reach. */

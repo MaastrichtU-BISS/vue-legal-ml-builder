@@ -15,16 +15,26 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('LabellingTips', () => {
   it('shows on a first visit, with the guide’s own numbers', () => {
-    const wrapper = mount(LabellingTips, { attachTo: document.body })
+    const wrapper = mount(LabellingTips, { attachTo: document.body, props: { aiHelp: true } })
     expect(panel(wrapper).isVisible()).toBe(true)
     expect(panel(wrapper).attributes('aria-labelledby')).toBe('vmlb-labelling-tips-title')
     expect(toggle(wrapper).attributes('aria-expanded')).toBe('true')
     const text = panel(wrapper).text()
-    expect(text).toContain(`label at least ${SHOW_PER_LABEL} text instances of each label, and ${SHOW_TOTAL} in total`)
+    expect(text).toContain(`label at least ${SHOW_PER_LABEL} text instances of each label, and ${SHOW_TOTAL} in total (fewer if your Dataset has fewer left)`)
     expect(text).toContain(`Aim for about ${READY_WARN_BELOW} of each label`)
     expect(text).toContain('Read the whole text before you choose a label.')
     expect(text).toContain('come back later, rather than guess')
     expect(text).toContain('Review labels')
+    wrapper.unmount()
+  })
+
+  it('leaves out the AI targets where the guided AI help is not offered, and speaks of marking parts for named entities', () => {
+    const wrapper = mount(LabellingTips, { attachTo: document.body, props: { entities: true } })
+    const text = panel(wrapper).text()
+    expect(text).not.toContain('Before the AI can help')
+    expect(text).toContain(`Aim for about ${READY_WARN_BELOW} of each label`)
+    expect(text).toContain('mark every part that fits a label, not only the first')
+    expect(text).not.toContain('Read the whole text before you choose a label.')
     wrapper.unmount()
   })
 

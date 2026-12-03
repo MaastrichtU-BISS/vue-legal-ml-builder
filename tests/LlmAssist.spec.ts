@@ -503,8 +503,8 @@ describe('LLM assistance: agreement and bulk accept', () => {
     const { wrapper } = await mounted({ getLlmAgreement: vi.fn().mockResolvedValue(partway) })
 
     const text = panel(wrapper).text()
-    expect(text).toContain('12 of 30 text instances checked')
-    expect(text).toContain('10 of 12 suggestions matched your label (83%).')
+    expect(text).toContain('12 of 30 checked')
+    expect(text).toContain('You agreed with the AI on 10 of 12 (83%).')
     expect(text).toContain('Bulk accept unlocks at 30 checked text instances with at least 80% agreement.')
     expect(wrapper.find('[aria-label="LLM suggestions"] [role="progressbar"]').attributes('aria-valuenow')).toBe('12')
     expect(button(wrapper, 'Accept all waiting suggestions')?.attributes('disabled')).toBeDefined()
@@ -514,8 +514,8 @@ describe('LLM assistance: agreement and bulk accept', () => {
   it('says when nothing has been checked yet', async () => {
     const { wrapper } = await mounted()
 
-    expect(panel(wrapper).text()).toContain('0 of 30 text instances checked')
-    expect(panel(wrapper).text()).toContain('Accept or correct suggestions, or label their text instances yourself, to check the LLM against your own labels.')
+    expect(panel(wrapper).text()).toContain('0 of 30 checked')
+    expect(panel(wrapper).text()).toContain('Accept or correct suggestions, or label their text instances yourself, to see whether the AI labels the way you would.')
     wrapper.unmount()
   })
 
@@ -533,7 +533,7 @@ describe('LLM assistance: agreement and bulk accept', () => {
   it('accepts every waiting suggestion once the check passes, then reloads the queue', async () => {
     const bulkAcceptLlmSuggestions = vi.fn().mockResolvedValue({ accepted: 12, agreement: passed })
     const { adapter, wrapper } = await mounted({ getLlmAgreement: vi.fn().mockResolvedValue(passed), bulkAcceptLlmSuggestions })
-    expect(panel(wrapper).text()).toContain('27 of 30 suggestions matched your label (90%).')
+    expect(panel(wrapper).text()).toContain('You agreed with the AI on 27 of 30 (90%).')
     const loads = vi.mocked(adapter.getNextAnnotationTask).mock.calls.length
 
     await click(wrapper, 'Accept all waiting suggestions')

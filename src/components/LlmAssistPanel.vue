@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { count } from '../annotation/annotationState'
-import { definitionsToFill, readPendingDescriptions, writePendingDescriptions } from '../annotation/guide'
+import { checkedCount, definitionsToFill, readPendingDescriptions, writePendingDescriptions } from '../annotation/guide'
 import { SUGGEST_BATCH_SIZE, batchSummary, percent, providerLimitWarning, providerWaitLine, queueOrder, tokens } from '../annotation/llmAssist'
 import { useLlmAssist } from '../composables/useLlmAssist'
 import type { Id, LlmAgreement, LlmStatus, LlmSuggestion, MLAdapter } from '../types'
@@ -200,7 +200,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
       <div v-if="ready && agreement" class="vmlb-llm-agreement">
         <div class="vmlb-llm-agreement-head">
           <span class="vmlb-label">Agreement check</span>
-          <span class="vmlb-muted vmlb-num">{{ Math.min(agreement.checked, agreement.min_sample) }} of {{ count(agreement.min_sample, 'text instance') }} checked</span>
+          <span class="vmlb-muted vmlb-num">{{ checkedCount(agreement) }}</span>
         </div>
         <div
           class="vmlb-llm-bar"
@@ -213,9 +213,9 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           <div class="vmlb-llm-bar-fill" :style="{ transform: `scaleX(${Math.min(agreement.checked / agreement.min_sample, 1)})` }" />
         </div>
         <p v-if="agreement.checked && agreement.rate !== null">
-          {{ agreement.agreed }} of {{ count(agreement.checked, 'suggestion') }} matched your label ({{ percent(agreement.rate) }}).
+          You agreed with the AI on {{ agreement.agreed }} of {{ agreement.checked }} ({{ percent(agreement.rate) }}).
         </p>
-        <p v-else class="vmlb-muted">Accept or correct suggestions, or label their text instances yourself, to check the LLM against your own labels.</p>
+        <p v-else class="vmlb-muted">Accept or correct suggestions, or label their text instances yourself, to see whether the AI labels the way you would.</p>
         <p class="vmlb-muted">
           Bulk accept unlocks at {{ agreement.min_sample }} checked text instances with at least {{ percent(agreement.threshold) }} agreement.
           A new prompt or model starts the check again.
