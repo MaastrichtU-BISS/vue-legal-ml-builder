@@ -62,7 +62,7 @@ async function onToggle() {
       <h3 class="vmlb-tips-subtitle">How many to label</h3>
       <ul class="vmlb-tips-list">
         <li v-if="props.aiHelp">
-          Before the AI can help, label at least {{ SHOW_PER_LABEL }} text instances of each label, and {{ SHOW_TOTAL }}
+          In Label with AI help, label at least {{ SHOW_PER_LABEL }} text instances of each label, and {{ SHOW_TOTAL }}
           in total (fewer if your Dataset has fewer left). The AI learns what you mean from these.
         </li>
         <li>
@@ -75,7 +75,8 @@ async function onToggle() {
       <ul class="vmlb-tips-list">
         <li v-if="props.entities">Read the whole text, and mark every part that fits a label, not only the first.</li>
         <li v-else>Read the whole text before you choose a label.</li>
-        <li>Follow your label descriptions, and label the same way every time.</li>
+        <li v-if="props.aiHelp">Follow your label descriptions, and label the same way every time.</li>
+        <li v-else>Decide what each label covers, and label the same way every time.</li>
         <li>Not sure? Skip it (<kbd>S</kbd>) and come back later, rather than guess.</li>
         <li>You can change any label later in Review labels.</li>
       </ul>
@@ -102,7 +103,7 @@ async function onToggle() {
 .vmlb-tips:focus-visible, .vmlb-tips :focus-visible, .vmlb-tips-toggle:focus-visible { outline: 2px solid var(--vmlb-accent); outline-offset: 2px; }
 .vmlb-tips-title { margin: 0; font-size: var(--vmlb-font-size-lg); font-weight: 600; }
 .vmlb-tips-subtitle { margin: var(--vmlb-space-sm) 0 var(--vmlb-space-2xs); font-size: var(--vmlb-font-size-base); font-weight: 600; }
-.vmlb-tips-list { margin: 0; padding-left: 1.25rem; }
+.vmlb-tips-list { margin: 0; padding-left: 1.25rem; list-style-type: disc; }
 .vmlb-tips-list li + li { margin-top: var(--vmlb-space-2xs); }
 .vmlb-tips kbd { padding: 0 var(--vmlb-space-2xs); border: 1px solid var(--vmlb-border-strong); border-radius: var(--vmlb-radius-sm); font-family: var(--vmlb-font-mono, monospace); }
 .vmlb-tips-dismiss { min-height: 2.75rem; margin-top: var(--vmlb-space-md); }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import type { Disagreement } from '../annotation/guide'
+import { checkedCount, type Disagreement } from '../annotation/guide'
 import type { LlmAgreement } from '../types'
 import Icon from './shared/Icon.vue'
 
@@ -52,7 +52,7 @@ function save() {
 <template>
   <div class="vmlb-guide-improve">
     <p class="vmlb-guide-text">
-      You agreed with the AI on {{ agreement.agreed }} of {{ agreement.checked }}
+      {{ checkedCount(agreement) }}. You agreed with the AI on {{ agreement.agreed }} of them
       ({{ percent(agreement.rate ?? 0) }}). You need to agree with it at least {{ percent(agreement.threshold) }} of the time before it can label the rest.
       Clearer descriptions of your labels usually help.
     </p>

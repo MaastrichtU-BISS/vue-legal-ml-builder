@@ -1528,7 +1528,7 @@ describe('step 4, Try it', () => {
     })
     const text = guide(wrapper).text()
     expect(text).toContain("See whether the AI labels the way you would. For each text instance, accept the AI's label if you agree, or pick your own.")
-    expect(text).toContain('Check 20 text instances this way.')
+    expect(text).toContain('Once 20 text instances are checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.')
     expect(text).toContain('Why: once you agree with the AI often enough, it can label the rest for you, and you only need to check its work.')
     expect(text).not.toContain('Check the AI against your own labels')
     expect(liveCount(wrapper).text()).toBe('12 of 20 checked. You agreed with the AI on 10 of them. 8 more to check before it can label the rest.')
@@ -1976,7 +1976,7 @@ describe('step 4, Try it: improving the descriptions', () => {
 
     expect(currentStep(wrapper).text()).toContain('Try it')
     expect(stepHeading(wrapper).text()).toBe('Make your descriptions clearer')
-    expect(guide(wrapper).text()).toContain('You agreed with the AI on 21 of 30 (70%). You need to agree with it at least 80% of the time before it can label the rest.')
+    expect(guide(wrapper).text()).toContain('30 of 30 checked. You agreed with the AI on 21 of them (70%). You need to agree with it at least 80% of the time before it can label the rest.')
     const rows = guide(wrapper).findAll('li').filter((li) => li.text().includes('A fine is due for late filing.'))
     expect(rows).toHaveLength(1)
     expect(rows[0].text()).toContain('Your label: Civil')

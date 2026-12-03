@@ -31,7 +31,7 @@ describe('LabellingTips', () => {
   it('leaves out the AI targets where the guided AI help is not offered, and speaks of marking parts for named entities', () => {
     const wrapper = mount(LabellingTips, { attachTo: document.body, props: { entities: true } })
     const text = panel(wrapper).text()
-    expect(text).not.toContain('Before the AI can help')
+    expect(text).not.toContain('In Label with AI help')
     expect(text).toContain(`Aim for about ${READY_WARN_BELOW} of each label`)
     expect(text).toContain('mark every part that fits a label, not only the first')
     expect(text).not.toContain('Read the whole text before you choose a label.')

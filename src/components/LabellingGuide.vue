@@ -1179,7 +1179,7 @@ watch([stepView, showing], async ([next, state]) => {
     <!-- Phones in Show it how: one line, the six-segment bar and Details. -->
     <div v-if="showing === 'ready' && collapsible" class="vmlb-guide-folded">
       <div class="vmlb-guide-folded-line">
-        <p v-if="step === 'try'">Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">{{ check ? checkedCount(check) : 'Checking' }}</span><span v-if="progressNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
+        <p v-if="step === 'try'">Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">{{ check ? checkedCount(check) : 'Try it' }}</span><span v-if="progressNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
         <p v-else>Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">{{ targets.total }} of {{ SHOW_TOTAL }} examples</span><span v-if="staleNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
         <button
           ref="detailsToggle"
@@ -1305,7 +1305,7 @@ watch([stepView, showing], async ([next, state]) => {
           <template v-else-if="step === 'try'">
             <p class="vmlb-guide-text">
               See whether the AI labels the way you would. For each text instance, accept the AI's label if you agree,
-              or pick your own.<template v-if="check && check.checked < check.min_sample"> Check {{ count(check.min_sample, 'text instance') }} this way.</template>
+              or pick your own.<template v-if="check && check.checked < check.min_sample"> Once {{ count(check.min_sample, 'text instance') }} are checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.</template>
             </p>
             <p class="vmlb-guide-why">
               Why: once you agree with the AI often enough, it can label the rest for you, and you only need to check its work.
