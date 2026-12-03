@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, type Ref } from 'vue'
 import {
   CUSTOM_LLM_PROVIDER,
   DEFAULT_LLM_PROVIDER,
@@ -63,11 +63,18 @@ const checking = ref(false)
 const saving = ref(false)
 const busy = computed(() => checking.value || saving.value)
 const keyError = ref<string | null>(null)
-/** The refusal shown is about the model, not the key. */
+/** The refusal shown is about the model, not the key. Set only with the
+ * refusal itself, so any other message clears it; choosing another model does too. */
 const modelRefused = ref(false)
-watch(keyError, (error) => {
-  if (!error) modelRefused.value = false
-})
+/** Shows a message under the form, or clears it with null. */
+function showError(message: string | null, aboutModel = false) {
+  keyError.value = message
+  modelRefused.value = message !== null && aboutModel
+}
+/** The address the key in the field was sent to by Save. A provider that
+ * refused something other than the key leaves the key in the field; it must
+ * not then go to another address the student switches to (BAIGLE #263). */
+let keySavedFor: string | null = null
 const listNote = ref('')
 /** The key saved in this visit was checked with the provider. Without a
  * check, consent says the key is saved, not that it works. */
@@ -75,14 +82,17 @@ const keyVerified = ref(false)
 let lookup = 0
 
 const keyInput = ref<HTMLInputElement | null>(null)
+const addressInput = ref<HTMLInputElement | null>(null)
 /** The model's select once the provider's models are listed, else its text field. */
 const modelInput = ref<HTMLInputElement | HTMLSelectElement | null>(null)
 
 function onProviderChange() {
+  // A key Save sent to one address is pasted again for another, never sent on.
+  if (keySavedFor !== null && keySavedFor !== baseUrl.value) forgetKey()
   model.value = provider.value.defaultModel ?? ''
   models.value = null
   listNote.value = ''
-  keyError.value = null
+  showError(null)
   lookup++
   if (apiKey.value.trim()) void listModels()
 }
@@ -154,7 +164,7 @@ function checkKey(input: { base_url: string; api_key: string }): Promise<KeyChec
 }
 
 async function showRefusal(check: KeyCheck) {
-  keyError.value = refused(check.message, check.code)
+  showError(refused(check.message, check.code))
   await nextTick()
   keyInput.value?.focus()
 }
@@ -166,19 +176,13 @@ async function listModels() {
   if (!props.adapter.listLlmModels || !apiKey.value.trim() || !baseUrl.value) return
   const mine = ++lookup
   checking.value = true
-  keyError.value = null
+  showError(null)
   listNote.value = ''
   try {
     const check = await checkKey({ base_url: baseUrl.value, api_key: apiKey.value.trim() })
     if (mine !== lookup) return
     if (check.outcome === 'ok') {
-      models.value = check.models
-      const offered = modelOptions.value
-      if (!offered.some((o) => o.id === model.value.trim())) model.value = offered[0]?.id ?? ''
-      if (!offered.length) {
-        models.value = null
-        listNote.value = "This provider didn't list any models. Type the model's name."
-      }
+      if (!offerModels(check.models)) listNote.value = "This provider didn't list any models. Type the model's name."
     } else {
       models.value = null
       if (check.outcome === 'unchecked') listNote.value = "Couldn't list this provider's models. Type the model's name."
@@ -187,6 +191,27 @@ async function listModels() {
   } finally {
     if (mine === lookup) checking.value = false
   }
+}
+
+/** Offers the models listed, keeping the model chosen when it is one of them,
+ * else the first. False, with the model a text field, when none can be offered. */
+function offerModels(listed: LlmModelOption[]): boolean {
+  models.value = listed
+  const offered = modelOptions.value
+  if (!offered.some((o) => o.id === model.value.trim())) model.value = offered[0]?.id ?? model.value
+  if (offered.length) return true
+  models.value = null
+  return false
+}
+
+/** After the provider refused the model, lists its models again with the
+ * same key and address, since the list may have changed since it was read.
+ * Any failure leaves the model a text field. */
+async function relistModels(input: { base_url: string; api_key: string }) {
+  if (!props.adapter.listLlmModels) return
+  lastCheck = null
+  const check = await checkKey(input)
+  if (check.outcome !== 'ok' || !offerModels(check.models)) models.value = null
 }
 
 /** Checks the key with the provider unless that already passed for this key,
@@ -204,34 +229,41 @@ async function onSaveKey() {
     if (running) await running
     const key: LlmKeyInput = { base_url: baseUrl.value, model: model.value.trim(), api_key: apiKey.value.trim() }
     if (!key.base_url || !key.model || !key.api_key) {
-      keyError.value = 'Fill in the provider, the model and your key.'
+      showError('Fill in the provider, the model and your key.')
       return
     }
     lookup++
     checking.value = false
-    keyError.value = null
+    showError(null)
     let verified = false
     if (props.adapter.listLlmModels) {
       const check = await checkKey({ base_url: key.base_url, api_key: key.api_key })
+      // Only a key the provider rejects is pasted again. A key with a stray
+      // character is fixed in place; a refused address is fixed in its field.
       if (check.outcome === 'key_rejected' || check.outcome === 'key_malformed' || check.outcome === 'address_refused') {
-        forgetKey()
-        await showRefusal(check)
+        if (check.outcome === 'key_rejected') forgetKey()
+        showError(refused(check.message, check.code))
+        focus = check.outcome === 'address_refused' && addressInput.value ? addressInput : keyInput
         return
       }
       verified = check.outcome === 'ok'
     }
+    keySavedFor = key.base_url
     const failed = await props.saveKey(key)
     if (failed) {
-      keyError.value = refused(failed.message, failed.code)
+      // Worded before the models are listed again, which may change the model chosen.
+      const message = refused(failed.message, failed.code)
       // Only a key the provider rejects is pasted again; any other refusal,
       // a model it doesn't list above all, keeps the key in the field.
       if (failed.code === 'key_rejected') {
         forgetKey()
         focus = keyInput
       } else if (failed.code === 'model_unknown') {
-        modelRefused.value = true
+        // The provider's list may have changed since it was read.
+        await relistModels({ base_url: key.base_url, api_key: key.api_key })
         focus = modelInput
       }
+      showError(message, failed.code === 'model_unknown')
     } else {
       forgetKey()
       keyVerified.value = verified
@@ -239,11 +271,11 @@ async function onSaveKey() {
     }
   } finally {
     saving.value = false
-  }
-  if (focus) {
-    // The fields are disabled while saving: focus once they are not.
-    await nextTick()
-    focus.value?.focus()
+    if (focus) {
+      // The fields are disabled while saving: focus once they are not.
+      await nextTick()
+      focus.value?.focus()
+    }
   }
 }
 
@@ -252,6 +284,12 @@ async function onSaveKey() {
 function forgetKey() {
   apiKey.value = ''
   lastCheck = null
+  keySavedFor = null
+}
+
+/** The student typed in the key field: a new key, not yet sent by Save. */
+function onKeyInput() {
+  keySavedFor = null
 }
 
 // Consent.
@@ -316,14 +354,14 @@ async function onAllow() {
         </div>
         <div v-if="provider.id === CUSTOM_LLM_PROVIDER" class="vmlb-field">
           <label for="vmlb-guide-base-url">Provider address</label>
-          <input id="vmlb-guide-base-url" v-model="customUrl" name="base_url" type="url" class="vmlb-guide-input" placeholder="https://api.example.com/v1" :disabled="busy" @change="onProviderChange" />
+          <input id="vmlb-guide-base-url" ref="addressInput" v-model="customUrl" name="base_url" type="url" class="vmlb-guide-input" placeholder="https://api.example.com/v1" :disabled="busy" @change="onProviderChange" />
         </div>
         <div class="vmlb-field">
           <label for="vmlb-guide-model">Model</label>
-          <select v-if="models" id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined">
+          <select v-if="models" id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" @change="modelRefused = false">
             <option v-for="o in modelOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
-          <input v-else id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" />
+          <input v-else id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" @input="modelRefused = false" />
           <p v-if="freeChosen" class="vmlb-guide-hint">{{ FREE_MODEL_HINT }}</p>
           <p v-if="listNote" class="vmlb-guide-hint">{{ listNote }}</p>
           <p v-else-if="!models && adapter.listLlmModels" class="vmlb-guide-hint">Paste your key to choose from this provider's models.</p>
@@ -343,6 +381,7 @@ async function onAllow() {
             data-lpignore="true"
             :disabled="busy"
             :aria-invalid="keyError && !modelRefused ? 'true' : undefined"
+            @input="onKeyInput"
             @change="listModels"
           />
         </div>

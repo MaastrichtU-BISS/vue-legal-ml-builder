@@ -65,7 +65,7 @@ export const allModelInfo: Record<string, ModelInfo> = {
     shortDesc: 'Decides with a short chain of yes-or-no questions about the words',
     whenToUse: 'Select this if you want a Model whose way of deciding is easy to describe: a chain of yes-or-no questions about the words in a text',
     example: '"Does the text mention a tenant? If yes, does it name a monthly rent? Then it is a lease agreement."',
-    strengths: ['Its way of deciding is easy to describe', 'Easy to talk through with non-technical colleagues', 'A shallower tree keeps the questions few'],
+    strengths: ['Its way of deciding is easy to describe', 'Simple to explain how this kind of Model works', 'A shallower tree keeps the questions few'],
     bestFor: 'Legal research categorisation, case relevance filtering, regulatory compliance checks',
   },
   logistic_regression: {

@@ -399,10 +399,11 @@ export function createSelfHostedAdapter(opts: SelfHostedAdapterOptions): MLAdapt
       return post(`/llm/datasets/${datasetId}/annotate/estimate`, taskIds ? { task_ids: taskIds } : {})
     },
     // The backend refuses a job the client has not confirmed the estimate for.
-    async startLlmAnnotation(datasetId: Id, taskIds?: Id[], queuePrefix?: Id[]) {
+    async startLlmAnnotation(datasetId: Id, taskIds?: Id[], queuePrefix?: Id[], queueCount?: number) {
       return post(`/llm/datasets/${datasetId}/annotate`, {
         ...(taskIds ? { task_ids: taskIds } : {}),
         ...(queuePrefix ? { queue_prefix: queuePrefix } : {}),
+        ...(queueCount !== undefined ? { queue_count: queueCount } : {}),
         confirm_estimate: true,
       })
     },

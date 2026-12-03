@@ -92,11 +92,21 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     if (failed) throw failure
   }
 
-  function readProgress(datasetId: Id) {
-    return Promise.all([adapter.listLlmSuggestions?.(datasetId, 'pending'), adapter.getLlmAgreement?.(datasetId)])
+  /** Numbers each progress read, and the newest one shown: two quick answers
+   * refresh twice, and the first reply may land last (BAIGLE #267). */
+  let progressReads = 0
+  let progressShown = 0
+
+  async function readProgress(datasetId: Id) {
+    const read = ++progressReads
+    const [waiting, check] = await Promise.all([adapter.listLlmSuggestions?.(datasetId, 'pending'), adapter.getLlmAgreement?.(datasetId)])
+    return { read, waiting, check }
   }
 
-  function showProgress([waiting, check]: Awaited<ReturnType<typeof readProgress>>) {
+  /** Shows a progress read unless a newer one is already shown. */
+  function showProgress({ read, waiting, check }: Awaited<ReturnType<typeof readProgress>>) {
+    if (read < progressShown) return
+    progressShown = read
     suggestions.value = waiting ?? []
     agreement.value = check ?? null
   }
@@ -339,10 +349,11 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
   /** Starts the job on the items it estimated, then follows it on the worker.
    * `queuePrefix`: the next items in queue order the estimate took its items
    * from, before those the AI already answered were dropped; the server
-   * refuses with `queue_changed` when they are no longer the next ones. */
-  function startJob(datasetId: Id, options: { queuePrefix?: Id[] } = {}) {
+   * refuses with `queue_changed` when they are no longer the next ones.
+   * `queueCount`: the N the user chose, sent with it. */
+  function startJob(datasetId: Id, options: { queuePrefix?: Id[]; queueCount?: number } = {}) {
     return run(datasetId, async () => {
-      const { job_id: id, estimate: confirmed } = await adapter.startLlmAnnotation!(datasetId, estimatedIds, options.queuePrefix)
+      const { job_id: id, estimate: confirmed } = await adapter.startLlmAnnotation!(datasetId, estimatedIds, options.queuePrefix, options.queueCount)
       estimate.value = null
       jobId.value = id
       job.value = { status: 'queued', total: confirmed.tasks, done: 0 }

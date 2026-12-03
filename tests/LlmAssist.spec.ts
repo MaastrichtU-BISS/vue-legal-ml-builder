@@ -199,6 +199,7 @@ describe('LLM assistance: status and own key', () => {
     expect(panel(wrapper).text()).toContain('The provider doesn\'t offer a model called "gpt-x". Choose one from its list.')
     expect((wrapper.find('input[name="api_key"]').element as HTMLInputElement).value).toBe('sk-secret')
     expect(document.activeElement).toBe(wrapper.find('input[name="model"]').element)
+    expect(wrapper.find('input[name="model"]').attributes('aria-invalid')).toBe('true')
     wrapper.unmount()
   })
 
@@ -712,7 +713,7 @@ describe('LLM assistance: labelling many items at once', () => {
 
     await click(wrapper, 'Estimate the cost')
     await click(wrapper, 'Start labelling 3 text instances')
-    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'], undefined)
+    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'], undefined, undefined)
     expect(getLlmJob).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(3000)

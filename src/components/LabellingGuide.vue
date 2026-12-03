@@ -819,6 +819,8 @@ function loadRest(): Promise<boolean> {
 interface RestSample {
   ids: Id[] | undefined
   prefix?: Id[]
+  /** The N chosen, which the prefix falls short of when fewer are left. */
+  count?: number
 }
 /** Start found, or the server refused, items that are no longer the next ones. */
 const QUEUE_CHANGED = 'The text instances still to label changed since the cost was worked out. Work it out again.'
@@ -859,7 +861,7 @@ async function restIds(scope: RestScope): Promise<RestSample> {
         : `The next ${count(sample.length, 'text instance')} already have the AI's answer, so it won't label them again. Choose more text instances.`,
     )
   }
-  return { ids, prefix: sample.map((t) => t.id) }
+  return { ids, prefix: sample.map((t) => t.id), count: scope.count }
 }
 
 // The item on screen moved on (a label saved, or a Skip): the estimate's items
@@ -962,7 +964,7 @@ async function startRest() {
     }
     // The server checks the next items itself too: they may change between
     // the check above and the job starting (BAIGLE #258).
-    await llm.startJob(props.datasetId, { queuePrefix: sample?.prefix })
+    await llm.startJob(props.datasetId, { queuePrefix: sample?.prefix, queueCount: sample?.count })
     if (llm.errorCode.value === 'queue_changed') {
       llm.clearEstimate()
       restError.value = QUEUE_CHANGED

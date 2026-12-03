@@ -384,7 +384,11 @@ async function onRejectSuggestion() {
 }
 
 async function onSkip() {
-  if (await skip(props.projectId, props.datasetId)) notice.value = 'Text instance skipped'
+  if (!(await skip(props.projectId, props.datasetId))) return
+  notice.value = 'Text instance skipped'
+  // A skipped item can't be checked in Try it: the guide reads the counts
+  // and the check again, so its counter doesn't promise what is gone (BAIGLE #267).
+  labelsVersion.value += 1
 }
 
 async function onReviewSkipped() {

@@ -374,7 +374,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ['p3'])
     await click(wrapper, 'Start labelling 1 text instance')
     // The queue's next 2 go along as the estimate took them, answered one included (BAIGLE #258).
-    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'], ['p1', 'p3'])
+    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'], ['p1', 'p3'], 2)
     wrapper.unmount()
   })
 
@@ -386,7 +386,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     const { adapter, wrapper } = await nextN(2, { startLlmAnnotation })
     await click(wrapper, 'Start labelling 2 text instances')
 
-    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p1', 'p3'], ['p1', 'p3'])
+    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p1', 'p3'], ['p1', 'p3'], 2)
     expect(alerts(wrapper)).toEqual(['The text instances still to label changed since the cost was worked out. Work it out again.'])
     // The estimate is gone: no Start on it, the cost is worked out again.
     expect(wrapper.findAll('button').some((b) => b.text().startsWith('Start labelling'))).toBe(false)
@@ -487,7 +487,8 @@ describe('step 5, Do the rest: the running job', () => {
     await poll()
 
     // Every item: no queue prefix for the server to check (BAIGLE #258).
-    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28), undefined)
+    // Every item: no queue prefix and no N.
+    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28), undefined, undefined)
     expect(adapter.getLlmJob).toHaveBeenCalledWith('job-1')
     expect(guide(wrapper).text()).toContain('12 of 28 text instances done')
     expect(guide(wrapper).find('[role="progressbar"]').attributes('aria-valuenow')).toBe('12')

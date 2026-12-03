@@ -13,6 +13,17 @@ tagged `vX.Y.Z`.
 
 ### Added
 
+- **Start on "Only the next N" names the queue it was worked out on**
+  (BAIGLE #258). `startLlmAnnotation(datasetId, taskIds?, queuePrefix?,
+  queueCount?)` sends `queue_prefix` (the next N pending, not held-back text
+  instances in queue order, as the estimate took them) and `queue_count` (the
+  N chosen) with the request; `useLlmAssist().startJob(datasetId, { queuePrefix,
+  queueCount })` passes them on. Every text instance sends neither. The server
+  refuses a queue that moved on with `queue_changed` (409); the guide shows
+  that as its own message and asks for the cost again.
+- **`LlmAgreement.checkable?`** (BAIGLE #267): the pending, not held-back text
+  instances that can still be checked. Older servers omit it.
+
 - **Labelling tips on a first visit** (BAIGLE #248). `AnnotationWorkspace`
   opens `LabellingTips` above the labelling area the first time a browser
   shows it: how many text instances to label (at least `SHOW_PER_LABEL` of each
@@ -24,6 +35,16 @@ tagged `vX.Y.Z`.
   "Labelling tips" button above it opens it again.
 
 ### Changed
+
+- **Try it's counter says when too few text instances are left to check**
+  (BAIGLE #267). With `checkable` below what the sample still needs,
+  `agreementLine` says "Only 18 text instances are left to check, fewer than
+  the 19 more the check needs, so label the rest one at a time."; with none
+  left, "No text instances are left to check, so the check can't finish." A
+  Skip reads the counts and the check again.
+- **Decision Tree's card says what it is** (BAIGLE #271): a short chain of
+  yes-or-no questions about the words, with an example and "Simple to explain
+  how this kind of Model works" in place of claims to show its reasoning.
 
 - **"Items" are "text instances" on the annotation screens** (BAIGLE #248).
   Every word the student reads in the workspace, the guide, Review labels, the
@@ -41,6 +62,17 @@ tagged `vX.Y.Z`.
   Try it's count, the improving state and Do the rest.
 
 ### Fixed
+
+- **A key is kept after any refusal but a rejected key** (BAIGLE #263). In
+  Connect AI and the LLM panel the key leaves the form once saved or when the
+  provider rejects it. A model the provider doesn't list keeps the key, lists
+  the provider's models again and puts focus on the model, marked invalid; a
+  refused address or a key with a stray character keeps it too, with focus on
+  the field to fix. A key Save sent to one provider is cleared, not sent on,
+  when the student switches provider or address.
+- **Only the newest progress read is shown** (BAIGLE #267). Two quick answers
+  in Try it refresh twice; a reply that lands late no longer replaces a newer
+  one in the counter or the live region.
 
 - **A job stopped because its AI provider changed says so** (BAIGLE #233).
   legal-ml-core stops a queued job whose AI destination changed (or isn't

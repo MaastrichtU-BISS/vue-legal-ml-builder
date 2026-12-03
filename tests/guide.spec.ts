@@ -312,7 +312,7 @@ describe('Try it: the agreement check', () => {
       '1 of 30 checked. You agreed with the AI on it. Only 1 text instance is left to check, fewer than the 29 more the check needs, so label the rest one at a time.',
     )
     expect(agreementLine(llmAgreement({ checked: 3, agreed: 2, rate: 2 / 3, checkable: 0 }))).toBe(
-      '3 of 30 checked. You agreed with the AI on 2 of them. No text instances are left to check, and the check needs 27 more, so label the rest one at a time.',
+      '3 of 30 checked. You agreed with the AI on 2 of them. No text instances are left to check, so the check can\'t finish.',
     )
   })
 

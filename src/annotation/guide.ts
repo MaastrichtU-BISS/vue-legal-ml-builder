@@ -129,11 +129,9 @@ export function agreementLine(agreement: LlmAgreement | null): string {
   const left = Math.max(minSample - checked, 0)
   const { checkable } = agreement
   if (left > 0 && typeof checkable === 'number' && checkable < left) {
+    if (checkable === 0) return `${progress}${agreedLine} No text instances are left to check, so the check can't finish.`
     const needed = checked ? `${left} more` : `${left}`
-    const few = checkable === 0
-      ? `No text instances are left to check, and the check needs ${needed}`
-      : `Only ${count(checkable, 'text instance')} ${checkable === 1 ? 'is' : 'are'} left to check, fewer than the ${needed} the check needs`
-    return `${progress}${agreedLine} ${few}, so label the rest one at a time.`
+    return `${progress}${agreedLine} Only ${count(checkable, 'text instance')} ${checkable === 1 ? 'is' : 'are'} left to check, fewer than the ${needed} the check needs, so label the rest one at a time.`
   }
   if (left > 0) return `${progress}${agreedLine} ${left} more to check before it can label the rest.`
   const threshold = Math.round(agreement.threshold * 100)

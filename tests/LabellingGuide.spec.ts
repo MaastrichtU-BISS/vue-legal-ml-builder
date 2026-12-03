@@ -893,6 +893,59 @@ describe('step 2, Connect AI: the key', () => {
     wrapper.unmount()
   })
 
+  it('clears a key kept after a refused model when the provider changes, and sends it nowhere else (BAIGLE #263)', async () => {
+    const listLlmModels = vi.fn().mockResolvedValue({ models: [{ id: 'anthropic/claude-haiku-5.5' }] })
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+    const asked = listLlmModels.mock.calls.length
+
+    const providerSelect = guide(wrapper).find('#vmlb-guide-provider')
+    await providerSelect.setValue('openai')
+    await flushPromises()
+    expect(listLlmModels.mock.calls.slice(asked).some(([input]) => input.api_key === 'sk-test')).toBe(false)
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('lists the models again after a refused model, so the select offers what the provider lists now (BAIGLE #263)', async () => {
+    const listLlmModels = vi.fn()
+      .mockResolvedValueOnce({ models: [{ id: 'anthropic/claude-haiku-5.5' }] })
+      .mockResolvedValue({ models: [{ id: 'anthropic/claude-haiku-6' }] })
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await (await typeKey(wrapper)).trigger('change')
+    await flushPromises()
+    await submitKey(wrapper)
+
+    expect(listLlmModels).toHaveBeenLastCalledWith({ base_url: 'https://openrouter.ai/api/v1', api_key: 'sk-test' })
+    const select = guide(wrapper).find('select#vmlb-guide-model')
+    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['anthropic/claude-haiku-6'])
+    expect(document.activeElement).toBe(select.element)
+    expect(alerts(wrapper)).toEqual(['OpenRouter doesn\'t list the model “anthropic/claude-haiku-5.5”. Choose one from its list or check the name.'])
+    wrapper.unmount()
+  })
+
+  it('drops the model\'s invalid mark once the model changes or another message replaces the refusal (BAIGLE #263)', async () => {
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), saveLlmKey } })
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+    const model = () => guide(wrapper).find('#vmlb-guide-model')
+    expect(model().attributes('aria-invalid')).toBe('true')
+
+    await model().setValue('')
+    expect(model().attributes('aria-invalid')).toBeUndefined()
+
+    await submitKey(wrapper)
+    expect(alerts(wrapper)).toEqual(['Fill in the provider, the model and your key.'])
+    expect(model().attributes('aria-invalid')).toBeUndefined()
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('clears the key when saving finds the provider rejects it (BAIGLE #263)', async () => {
     const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider rejected this API key.', 'key_rejected'))
     const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), saveLlmKey } })
@@ -953,6 +1006,34 @@ describe('step 2, Connect AI: the key', () => {
 
     expect(alerts(wrapper)).toEqual(["That provider address can't be used: The base URL must be a plain https URL."])
     expect(saveLlmKey).not.toHaveBeenCalled()
+    // The address is at fault, not the key: it stays (BAIGLE #263).
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+    wrapper.unmount()
+  })
+
+  it('keeps the key and puts focus on the address when the key check refuses a custom address (BAIGLE #263)', async () => {
+    // Refused for the private address however often it is asked; a public one lists.
+    const listLlmModels = vi.fn(async ({ base_url: url }: { base_url: string }) => {
+      if (url.includes('10.0.0.1')) throw refusal('The base URL must point to a public host.', 'base_url_refused')
+      return { models: [{ id: 'mistral-small' }] }
+    })
+    const saveLlmKey = vi.fn()
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await guide(wrapper).find('#vmlb-guide-provider').setValue('custom')
+    await guide(wrapper).find('#vmlb-guide-base-url').setValue('https://10.0.0.1/v1')
+    await guide(wrapper).find('#vmlb-guide-model').setValue('mistral-small')
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+
+    expect(saveLlmKey).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(guide(wrapper).find('#vmlb-guide-base-url').element)
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+
+    // The address fixed, the same key is checked there: it was never sent anywhere.
+    await guide(wrapper).find('#vmlb-guide-base-url').setValue('https://api.example.com/v1')
+    await guide(wrapper).find('#vmlb-guide-base-url').trigger('change')
+    await flushPromises()
+    expect(listLlmModels).toHaveBeenLastCalledWith({ base_url: 'https://api.example.com/v1', api_key: 'sk-test' })
     wrapper.unmount()
   })
 
@@ -967,6 +1048,8 @@ describe('step 2, Connect AI: the key', () => {
     expect(listLlmModels).toHaveBeenCalledWith({ base_url: 'https://openrouter.ai/api/v1', api_key: 'sk-test' })
     expect(saveLlmKey).not.toHaveBeenCalled()
     expect(alerts(wrapper)).toEqual(['That key was refused by OpenRouter. Check it and paste it again.'])
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    expect(document.activeElement).toBe(guide(wrapper).find('input[type="password"]').element)
     expect(currentStep(wrapper).text()).toContain('Connect AI')
     expect(guide(wrapper).text()).not.toContain('Your key works.')
     wrapper.unmount()
@@ -1173,6 +1256,9 @@ describe('step 2, Connect AI: the key', () => {
 
     expect(saveLlmKey).not.toHaveBeenCalled()
     expect(alerts(wrapper).join(' ')).toContain("The API key has characters an API key can't contain. Check it and paste it again.")
+    // Kept, so a stray character is fixed in place (BAIGLE #263).
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+    expect(document.activeElement).toBe(guide(wrapper).find('input[type="password"]').element)
     wrapper.unmount()
   })
 
@@ -1739,6 +1825,67 @@ describe('step 4, Try it', () => {
 
     answer(llmAgreement({ checked: 11, agreed: 9, rate: 9 / 11, checkable: 18 }))
     await flushPromises()
+    expect(counter(wrapper).text()).toBe(shortfall)
+    expect(liveCount(wrapper).text()).toBe(shortfall)
+    wrapper.unmount()
+  })
+
+  it('shows only the newest progress read when two refreshes land in reverse order (BAIGLE #267)', async () => {
+    const counter = (wrapper: Wrapper) => wrapper.find('.vmlb-guide-count')
+    const older = '10 of 30 checked. You agreed with the AI on 8 of them. 20 more to check before it can label the rest.'
+    const newer = '12 of 30 checked. You agreed with the AI on 10 of them. 18 more to check before it can label the rest.'
+    let hold = false
+    const held: Array<(value: unknown) => void> = []
+    const getLlmAgreement = vi.fn(() => (hold
+      ? new Promise((resolve) => { held.push(resolve) })
+      : Promise.resolve(llmAgreement({ checked: 10, agreed: 8, rate: 0.8 }))))
+    const adapter = createTestAdapter({
+      getDataset: vi.fn().mockResolvedValue({ id: 'ds-1', labels: ['Civil', 'Criminal'] }),
+      pageAnnotationTasks: vi.fn(async (_projectId: string, filter: { label?: string }) =>
+        filter.label !== undefined ? { tasks: [], total: 6 } : { tasks: [], total: 0 },
+      ),
+      ...llmMethods({ getLlmAgreement, createLlmSuggestions: suggested() }),
+    })
+    const wrapper = mount(LabellingGuide, {
+      props: {
+        adapter, projectId: 'p1', datasetId: 'ds-1', labels: ['Civil', 'Criminal'], inUse: [],
+        stats: { total: 40, annotated: 12, percentage: 30 }, statsLoading: false, labelsVersion: 0, currentTaskId: item.id,
+      },
+      attachTo: document.body,
+    }) as unknown as Wrapper
+    await flushPromises()
+    expect(currentStep(wrapper).text()).toContain('Try it')
+    expect(counter(wrapper).text()).toBe(older)
+
+    // Two labels saved in quick succession: two refreshes, both held.
+    hold = true
+    await (wrapper as unknown as { setProps: (p: object) => Promise<void> }).setProps({ labelsVersion: 1 })
+    await flushPromises()
+    await (wrapper as unknown as { setProps: (p: object) => Promise<void> }).setProps({ labelsVersion: 2 })
+    await flushPromises()
+    expect(held).toHaveLength(2)
+
+    // The second reply lands first, then the first one late.
+    held[1](llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12 }))
+    await flushPromises()
+    held[0](llmAgreement({ checked: 11, agreed: 9, rate: 9 / 11 }))
+    await flushPromises()
+    expect(counter(wrapper).text()).toBe(newer)
+    expect(liveCount(wrapper).text()).toBe(newer)
+    wrapper.unmount()
+  })
+
+  it('reads the check again after Skip, so the counter says when too few are left (BAIGLE #267)', async () => {
+    localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
+    const counter = (wrapper: Wrapper) => wrapper.find('.vmlb-guide-count')
+    const getLlmAgreement = vi.fn().mockResolvedValue(llmAgreement({ checked: 10, agreed: 8, rate: 0.8, checkable: 20 }))
+    const { wrapper } = await onTry({ getLlmAgreement, skipAnnotation: vi.fn().mockResolvedValue({}) })
+    expect(counter(wrapper).text()).toBe('10 of 30 checked. You agreed with the AI on 8 of them. 20 more to check before it can label the rest.')
+
+    // The skipped text instance can no longer be checked.
+    getLlmAgreement.mockResolvedValue(llmAgreement({ checked: 10, agreed: 8, rate: 0.8, checkable: 19 }))
+    await click(wrapper, 'Skip')
+    const shortfall = '10 of 30 checked. You agreed with the AI on 8 of them. Only 19 text instances are left to check, fewer than the 20 more the check needs, so label the rest one at a time.'
     expect(counter(wrapper).text()).toBe(shortfall)
     expect(liveCount(wrapper).text()).toBe(shortfall)
     wrapper.unmount()

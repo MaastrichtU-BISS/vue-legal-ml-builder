@@ -811,8 +811,10 @@ export interface MLAdapter {
   /** Starts a job on the worker, once the user has seen the estimate.
    * `queuePrefix`: for "the next N", the next N pending, not held-back items in
    * queue order the estimate took `taskIds` from; the server refuses with
-   * `queue_changed` (409) when they are no longer the next ones. */
-  startLlmAnnotation?(datasetId: Id, taskIds?: Id[], queuePrefix?: Id[]): Promise<{ job_id: Id; estimate: LlmEstimate }>
+   * `queue_changed` (409) when they are no longer the next ones. `queueCount`:
+   * the N the user chose, sent with `queuePrefix`, which may be shorter when
+   * fewer items are left. */
+  startLlmAnnotation?(datasetId: Id, taskIds?: Id[], queuePrefix?: Id[], queueCount?: number): Promise<{ job_id: Id; estimate: LlmEstimate }>
   getLlmJob?(jobId: Id): Promise<LlmJob>
 
   // Summarization. Optional: without `summarize` the summarization widget says
