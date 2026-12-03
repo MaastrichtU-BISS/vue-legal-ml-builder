@@ -250,8 +250,8 @@ async function onSaveKey() {
     if (running) await running
     const key: LlmKeyInput = { base_url: baseUrl.value, model: model.value.trim(), api_key: apiKey.value.trim() }
     if (!key.base_url || !key.model || !key.api_key) {
-      // Only the model missing (none chosen after a refused one): say so and
-      // put focus there, not on the key the student already pasted.
+      // Only the model is empty (for one, none chosen after a refused one):
+      // say so and put focus there, not on the key the student already pasted.
       if (key.base_url && key.api_key) {
         showError('Choose a model.', true)
         focus = modelInput

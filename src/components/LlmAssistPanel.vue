@@ -334,7 +334,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-model">Model</label>
-            <input id="vmlb-llm-model" name="model" type="text" required :aria-invalid="modelRefused ? 'true' : undefined" @input="modelRefused = false" />
+            <input id="vmlb-llm-model" name="model" type="text" required :aria-invalid="modelRefused && errorCode === 'model_unknown' ? 'true' : undefined" @input="modelRefused = false" />
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-api-key">API key</label>
