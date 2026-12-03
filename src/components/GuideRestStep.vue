@@ -137,24 +137,24 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
   <div ref="root" class="vmlb-guide-rest" tabindex="-1">
     <template v-if="view === 'choose'">
       <p class="vmlb-guide-text">
-        The AI agreed with you often enough to label the rest. Its labels wait for you to accept them: none becomes a
+        You agreed with the AI often enough for it to label the rest. Its labels wait for you to accept them: none becomes a
         label before you do.
       </p>
       <p v-if="aiLabels > 0" class="vmlb-guide-text vmlb-num">
         {{ count(aiLabels, 'AI label') }} {{ aiLabels === 1 ? 'is' : 'are' }} already waiting. {{ aiLabels === 1 ? 'It is' : 'They are' }} kept, and you accept {{ aiLabels === 1 ? 'it' : 'them' }} with the rest.
       </p>
       <fieldset class="vmlb-guide-scope" :disabled="estimating || busy">
-        <legend>Which items should the AI label?</legend>
+        <legend>Which text instances should the AI label?</legend>
         <label class="vmlb-guide-option">
           <input v-model="scope" type="radio" name="vmlb-guide-scope" value="all" />
-          <span>Every item still to label<span v-if="toLabel !== null" class="vmlb-num"> ({{ toLabel }})</span></span>
+          <span>Every text instance still to label<span v-if="toLabel !== null" class="vmlb-num"> ({{ toLabel }})</span></span>
         </label>
         <label v-if="canChoose" class="vmlb-guide-option">
           <input v-model="scope" type="radio" name="vmlb-guide-scope" value="next" />
-          <span>Only the next N items</span>
+          <span>Only the next N text instances</span>
         </label>
         <div v-if="canChoose && scope === 'next'" class="vmlb-field vmlb-guide-count-field">
-          <label for="vmlb-guide-next-count">How many items</label>
+          <label for="vmlb-guide-next-count">How many text instances</label>
           <input id="vmlb-guide-next-count" v-model.number="nextCount" class="vmlb-guide-input" type="number" min="1" :max="pending ?? undefined" />
         </div>
       </fieldset>
@@ -164,9 +164,9 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
           About {{ tokens(estimate.estimated_tokens) }} tokens.<template v-if="estimate.remaining_tokens !== null && !estimate.free_model"> You have {{ tokens(estimate.remaining_tokens) }} left this month.</template>
         </p>
         <p v-if="ownKey && !estimate.free_model" class="vmlb-guide-text">This uses your own key, so your AI provider charges you for these tokens.</p>
-        <p class="vmlb-guide-hint">The text of {{ count(estimate.tasks, 'item') }} is sent to {{ estimate.destination }}.</p>
+        <p class="vmlb-guide-hint">The text of {{ count(estimate.tasks, 'text instance') }} is sent to {{ estimate.destination }}.</p>
         <p v-if="!estimate.within_budget" class="vmlb-guide-warning" role="alert">
-          <Icon name="alert" /> <span>That's more than you have left this month. Choose fewer items, or add your own key.</span>
+          <Icon name="alert" /> <span>That's more than you have left this month. Choose fewer text instances, or add your own key.</span>
         </p>
         <p v-else-if="overProvider" class="vmlb-guide-warning vmlb-num">
           <Icon name="alert" /> <span>{{ overProvider }}</span>
@@ -182,7 +182,7 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
           :aria-busy="busy ? 'true' : undefined"
           @click="emit('start')"
         >
-          {{ busy ? 'Starting…' : `Start labelling ${count(estimate.tasks, 'item')}` }}
+          {{ busy ? 'Starting…' : `Start labelling ${count(estimate.tasks, 'text instance')}` }}
         </button>
         <button
           v-else
@@ -203,7 +203,7 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
     <template v-else-if="view === 'running' && job">
       <div class="vmlb-guide-job-head">
         <span>{{ job.status === 'queued' ? 'Waiting to start…' : 'Labelling…' }}</span>
-        <span class="vmlb-num">{{ job.done }} of {{ count(job.total, 'item') }} done</span>
+        <span class="vmlb-num">{{ job.done }} of {{ count(job.total, 'text instance') }} done</span>
       </div>
       <div
         class="vmlb-guide-bar"
@@ -251,8 +251,8 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
 
     <template v-else-if="view === 'done'">
       <p class="vmlb-guide-text">
-        <template v-if="aiLabels === 1">The AI labelled 1 item. It isn't a label yet: accept it to make it yours, or check it first.</template>
-        <template v-else>The AI labelled {{ count(aiLabels, 'item') }}. They aren't labels yet: accept them to make them yours, or check some first.</template>
+        <template v-if="aiLabels === 1">The AI labelled 1 text instance. It isn't a label yet: accept it to make it yours, or check it first.</template>
+        <template v-else>The AI labelled {{ count(aiLabels, 'text instance') }}. They aren't labels yet: accept them to make them yours, or check some first.</template>
       </p>
       <div class="vmlb-guide-actions">
         <button type="button" class="vmlb-btn-primary vmlb-guide-target" :disabled="busy" :aria-busy="busy ? 'true' : undefined" @click="emit('accept')">
@@ -272,10 +272,10 @@ const checkCount = computed(() => Math.min(CHECK_SAMPLE, props.aiLabels))
 
     <template v-else-if="view === 'left'">
       <p class="vmlb-guide-text vmlb-num">
-        {{ count(pending ?? 0, 'item') }} {{ pending === 1 ? 'is' : 'are' }} left for you to label.
+        {{ count(pending ?? 0, 'text instance') }} {{ pending === 1 ? 'is' : 'are' }} left for you to label.
       </p>
       <p class="vmlb-guide-hint">
-        The AI has already given its answer on {{ pending === 1 ? 'it' : 'each of them' }}, so it won't label {{ pending === 1 ? 'it' : 'them' }} again. Label {{ pending === 1 ? 'it' : 'them' }} yourself in the item below.
+        The AI has already given its answer on {{ pending === 1 ? 'it' : 'each of them' }}, so it won't label {{ pending === 1 ? 'it' : 'them' }} again. Label {{ pending === 1 ? 'it' : 'them' }} yourself in the text instance below.
       </p>
       <div v-if="canFinish" class="vmlb-guide-actions">
         <button type="button" class="vmlb-btn-secondary vmlb-guide-target" @click="emit('finish')">Go to Ready to train</button>

@@ -275,18 +275,39 @@ describe('Try it: the agreement check', () => {
     expect(agreementLow(null)).toBe(false)
   })
 
-  it('reads the running count in the server’s numbers', () => {
-    expect(agreementLine(llmAgreement())).toBe('30 more to check before it can label the rest.')
-    expect(agreementLine(llmAgreement({ checked: 20, agreed: 17, rate: 0.85 }))).toBe(
-      'The AI agreed with you on 17 of 20. 10 more to check before it can label the rest.',
+  it('reads the running count in the server’s numbers (BAIGLE #248)', () => {
+    expect(agreementLine(llmAgreement())).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
+    expect(agreementLine(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12 }))).toBe(
+      '12 of 30 checked. You agreed with the AI on 10 of them. 18 more to check before it can label the rest.',
     )
     expect(agreementLine(checked)).toBe(
-      'The AI agreed with you on 21 of 30. It needs to agree at least 80% of the time before it can label the rest.',
+      '30 of 30 checked. You agreed with the AI on 21 of them. You need to agree with it at least 80% of the time before it can label the rest.',
+    )
+  })
+
+  it('counts past a complete sample, and uses the server’s own sample size and threshold', () => {
+    expect(agreementLine(llmAgreement({ checked: 34, agreed: 25, rate: 25 / 34 }))).toBe(
+      '34 checked (30 needed). You agreed with the AI on 25 of them. You need to agree with it at least 80% of the time before it can label the rest.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 4, agreed: 4, rate: 1, min_sample: 10, threshold: 0.9 }))).toBe(
+      '4 of 10 checked. You agreed with the AI on 4 of them. 6 more to check before it can label the rest.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 10, agreed: 8, rate: 0.8, min_sample: 10, threshold: 0.9 }))).toBe(
+      '10 of 10 checked. You agreed with the AI on 8 of them. You need to agree with it at least 90% of the time before it can label the rest.',
     )
   })
 
   it('gives no numbers without the server’s check', () => {
     expect(agreementLine(null)).toBe('Each answer counts toward the check.')
+  })
+
+  it('reads one checked answer in the singular (BAIGLE #248)', () => {
+    expect(agreementLine(llmAgreement({ checked: 1, agreed: 1, rate: 1 }))).toBe(
+      '1 of 30 checked. You agreed with the AI on it. 29 more to check before it can label the rest.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 1, agreed: 0, rate: 0 }))).toBe(
+      '1 of 30 checked. You picked a different label from the AI. 29 more to check before it can label the rest.',
+    )
   })
 })
 

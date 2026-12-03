@@ -11,6 +11,35 @@ tagged `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- **Labelling tips on a first visit** (BAIGLE #248). `AnnotationWorkspace`
+  opens `LabellingTips` above the labelling area the first time a browser
+  shows it: how many text instances to label (at least `SHOW_PER_LABEL` of each
+  label and `SHOW_TOTAL` in total before the AI helps, about
+  `READY_WARN_BELOW` of each label for a first Model) and how to label well.
+  "Got it" closes it for good in that browser (`localStorage` key
+  `vmlb:labelling-tips:dismissed`, read and written through
+  `readTipsDismissed` / `writeTipsDismissed`, which never throw); the
+  "Labelling tips" button above it opens it again.
+
+### Changed
+
+- **"Items" are "text instances" on the annotation screens** (BAIGLE #248).
+  Every word the student reads in the workspace, the guide, Review labels, the
+  Model-led loop and the LLM panel says "text instance" ("Skip this text
+  instance (S key)", "Every text instance has a label", "Start labelling 28
+  text instances"). Code names, types and API fields are unchanged.
+- **Try it says what to do, how many to check and why** (BAIGLE #248). "Check
+  the AI against your own labels" is now "See whether the AI labels the way you
+  would…", with the number to check from the server's sample and one line on
+  why it matters. `agreementLine` always gives the progress in the server's
+  numbers ("12 of 30 checked. You agreed with the AI on 10 of them. 18 more to
+  check before it can label the rest."), and keeps the count and the threshold
+  once the sample is complete.
+- **"You agreed with the AI", not "The AI agreed with you"** (BAIGLE #248), in
+  Try it's count, the improving state and Do the rest.
+
 ### Fixed
 
 - **A job stopped because its AI provider changed says so** (BAIGLE #233).

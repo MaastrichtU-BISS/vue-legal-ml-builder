@@ -338,7 +338,7 @@ export function createMockLlm(
       const suggestion = suggestions.find((s) => s.id === suggestionId)
       if (!suggestion) throw refusal('Suggestion not found')
       const task = taskOf(suggestion.task_id)!
-      if (task.is_holdout) throw refusal("This item is held back to check the Model, so it can't take a suggestion.")
+      if (task.is_holdout) throw refusal("This text instance is held back to check the Model, so it can't take a suggestion.")
       const chosen = label ?? suggestion.label
       if (!store.labelsOf(task.dataset_id).includes(chosen)) throw refusal("That label isn't one of this dataset's labels.")
       const corrected = chosen !== suggestion.label
@@ -362,7 +362,7 @@ export function createMockLlm(
       const check = agreement(datasetId)
       if (!check.unlocked) {
         throw refusal(
-          `Bulk accept needs ${check.min_sample} checked items at ${Math.round(check.threshold * 100)}% agreement.`,
+          `Bulk accept needs ${check.min_sample} checked text instances at ${Math.round(check.threshold * 100)}% agreement.`,
           'agreement_not_met',
         )
       }
@@ -388,7 +388,7 @@ export function createMockLlm(
     async startLlmAnnotation(datasetId, taskIds) {
       const cred = readyCredential(datasetId)
       const { tasks, estimate: body } = estimate(datasetId, taskIds)
-      if (!tasks.length) throw refusal('There are no pending items to annotate.')
+      if (!tasks.length) throw refusal('There are no pending text instances to annotate.')
       if (!body.within_budget) throw refusal('This job is larger than your remaining monthly limit.', 'budget_exhausted')
       jobSeq++
       const jobId = `llm-job-${jobSeq}`

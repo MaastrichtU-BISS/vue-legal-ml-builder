@@ -330,11 +330,11 @@ async function onAllow() {
         <template v-if="status?.mode === 'shared'">You can use this platform's shared AI.</template>
         <template v-else-if="keyVerified">Your key works.</template>
         <template v-else>Your key is saved.</template>
-        One thing first: to suggest labels, the text of this project's items is sent to <strong>{{ destination }}</strong>.
+        One thing first: to suggest labels, the text of this project's text instances is sent to <strong>{{ destination }}</strong>.
       </p>
       <ul class="vmlb-guide-bullets">
-        <li><Icon name="check" /> Only the item text, your label descriptions and a few items you labelled, as examples, are sent.</li>
-        <li><Icon name="lock" /> Items kept aside to test your model are never sent.</li>
+        <li><Icon name="check" /> Only the text, your label descriptions and a few text instances you labelled, as examples, are sent.</li>
+        <li><Icon name="lock" /> Text instances kept aside to test your model are never sent.</li>
       </ul>
       <p v-if="consentFailed === 'destination_changed'" class="vmlb-guide-error" role="alert">
         <Icon name="alert" /> The AI destination changed to {{ destination }}. Check it and allow again.

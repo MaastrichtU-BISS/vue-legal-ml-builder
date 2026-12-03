@@ -106,7 +106,7 @@ watch(
       </div>
 
       <p v-if="view === 'holdout'" class="vmlb-guide-try-holdout">
-        This item is kept aside to test your model later. You label these yourself; the AI never sees them.
+        This text instance is kept aside to test your model later. You label these yourself; the AI never sees them.
       </p>
 
       <p v-else-if="view === 'asking'" class="vmlb-guide-asking" role="status">
@@ -126,7 +126,7 @@ watch(
         Skipped: the AI's answer wasn't one of your labels. Label this one yourself.
       </p>
 
-      <p v-else-if="view === 'answered'" class="vmlb-guide-text">The AI has no suggestion for this item. Label it yourself.</p>
+      <p v-else-if="view === 'answered'" class="vmlb-guide-text">The AI has no suggestion for this text instance. Label it yourself.</p>
 
       <div
         v-else-if="showsCard && suggestion"
@@ -142,7 +142,7 @@ watch(
         <p class="vmlb-guide-reason">{{ suggestion.rationale }}</p>
         <div class="vmlb-guide-try-actions">
           <button type="button" class="vmlb-btn-primary vmlb-guide-target" :disabled="busy" @click="accept">Accept {{ suggestion.label }}</button>
-          <button type="button" class="vmlb-btn-tertiary vmlb-guide-target" :disabled="busy" title="Skip this item (S key)" @click="skip">Skip</button>
+          <button type="button" class="vmlb-btn-tertiary vmlb-guide-target" :disabled="busy" title="Skip this text instance (S key)" @click="skip">Skip</button>
         </div>
         <div v-if="others.length" class="vmlb-guide-try-others" role="group" aria-labelledby="vmlb-guide-try-others">
           <p id="vmlb-guide-try-others">Not right? Pick your label:</p>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { count } from '../annotation/annotationState'
-import { definitionsToFill, readPendingDescriptions, writePendingDescriptions } from '../annotation/guide'
+import { checkedCount, definitionsToFill, readPendingDescriptions, writePendingDescriptions } from '../annotation/guide'
 import { SUGGEST_BATCH_SIZE, batchSummary, percent, providerLimitWarning, providerWaitLine, queueOrder, tokens } from '../annotation/llmAssist'
 import { useLlmAssist } from '../composables/useLlmAssist'
 import type { Id, LlmAgreement, LlmStatus, LlmSuggestion, MLAdapter } from '../types'
@@ -53,7 +53,7 @@ const jobSummary = computed(() => {
   // The provider's limit stopped it: the server's reason shows below, with what was kept here.
   if (value?.status === 'provider_limited') {
     const created = value.created ?? value.done
-    const stopped = `Stopped after ${value.done} of ${count(value.total, 'item')}.`
+    const stopped = `Stopped after ${value.done} of ${count(value.total, 'text instance')}.`
     // Nothing made: nothing to say is kept.
     if (created === 0) return stopped
     return `${stopped} The ${count(created, 'suggestion')} made ${created === 1 ? 'is' : 'are'} kept.`
@@ -192,7 +192,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           <Icon name="spark" /> Suggest labels for this batch
         </button>
         <span class="vmlb-muted">
-          Each suggestion shows on its item. It is not a label until you accept it.
+          Each suggestion shows on its text instance. It is not a label until you accept it.
           <template v-if="suggestions.length">{{ suggestions.length }} waiting.</template>
         </span>
       </div>
@@ -200,7 +200,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
       <div v-if="ready && agreement" class="vmlb-llm-agreement">
         <div class="vmlb-llm-agreement-head">
           <span class="vmlb-label">Agreement check</span>
-          <span class="vmlb-muted vmlb-num">{{ Math.min(agreement.checked, agreement.min_sample) }} of {{ count(agreement.min_sample, 'item') }} checked</span>
+          <span class="vmlb-muted vmlb-num">{{ checkedCount(agreement) }}</span>
         </div>
         <div
           class="vmlb-llm-bar"
@@ -213,27 +213,27 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           <div class="vmlb-llm-bar-fill" :style="{ transform: `scaleX(${Math.min(agreement.checked / agreement.min_sample, 1)})` }" />
         </div>
         <p v-if="agreement.checked && agreement.rate !== null">
-          {{ agreement.agreed }} of {{ count(agreement.checked, 'suggestion') }} matched your label ({{ percent(agreement.rate) }}).
+          You agreed with the AI on {{ agreement.agreed }} of {{ agreement.checked }} ({{ percent(agreement.rate) }}).
         </p>
-        <p v-else class="vmlb-muted">Accept or correct suggestions, or label their items yourself, to check the LLM against your own labels.</p>
+        <p v-else class="vmlb-muted">Accept or correct suggestions, or label their text instances yourself, to see whether the AI labels the way you would.</p>
         <p class="vmlb-muted">
-          Bulk accept unlocks at {{ agreement.min_sample }} checked items with at least {{ percent(agreement.threshold) }} agreement.
+          Bulk accept unlocks at {{ count(agreement.min_sample, 'checked text instance') }} with at least {{ percent(agreement.threshold) }} agreement.
           A new prompt or model starts the check again.
         </p>
         <button class="vmlb-btn-secondary" :disabled="isBusy || !agreement.unlocked" @click="onBulkAccept">Accept all waiting suggestions</button>
       </div>
 
       <details v-if="ready && canLabelMany" class="vmlb-llm-more vmlb-llm-standalone" :open="!!job || !!estimate">
-        <summary>Label many items at once</summary>
+        <summary>Label many text instances at once</summary>
         <p class="vmlb-muted">
-          The LLM suggests a label for each item while you work. Suggestions wait for you to accept them, as above.
+          The LLM suggests a label for each text instance while you work. Suggestions wait for you to accept them, as above.
         </p>
         <fieldset class="vmlb-llm-scope" :disabled="jobRunning">
           <label v-if="adapter.listAnnotationTasks">
             <input v-model="scope" type="radio" name="vmlb-llm-scope" value="next" />
-            The next <input v-model.number="jobSize" name="count" type="number" min="1" aria-label="Number of items" /> items in the queue
+            The next <input v-model.number="jobSize" name="count" type="number" min="1" aria-label="Number of text instances" /> text instances in the queue
           </label>
-          <label><input v-model="scope" type="radio" name="vmlb-llm-scope" value="all" /> Every pending item in the Dataset</label>
+          <label><input v-model="scope" type="radio" name="vmlb-llm-scope" value="all" /> Every pending text instance in the Dataset</label>
         </fieldset>
         <button class="vmlb-btn-secondary" :disabled="isBusy || jobRunning || budgetExhausted" @click="estimateJob(datasetId, jobIds)">
           Estimate the cost
@@ -241,23 +241,23 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
 
         <div v-if="estimate" class="vmlb-llm-estimate">
           <p>
-            {{ count(estimate.tasks, 'item') }}, about {{ tokens(estimate.estimated_tokens) }} tokens. Text is sent to
+            {{ count(estimate.tasks, 'text instance') }}, about {{ tokens(estimate.estimated_tokens) }} tokens. Text is sent to
             {{ estimate.destination }}.
             <template v-if="estimate.remaining_tokens !== null && !estimate.free_model">{{ tokens(estimate.remaining_tokens) }} tokens left this month.</template>
           </p>
           <p v-if="!estimate.within_budget" class="vmlb-llm-warning" role="status">
-            <Icon name="alert" /> This is more than your remaining monthly limit. Label fewer items, or add your own API key.
+            <Icon name="alert" /> This is more than your remaining monthly limit. Label fewer text instances, or add your own API key.
           </p>
           <p v-else-if="overProvider" class="vmlb-llm-warning" role="status"><Icon name="alert" /> {{ overProvider }}</p>
           <button class="vmlb-btn-primary" :disabled="isBusy || !estimate.within_budget || !estimate.tasks" @click="startJob(datasetId)">
-            Start labelling {{ count(estimate.tasks, 'item') }}
+            Start labelling {{ count(estimate.tasks, 'text instance') }}
           </button>
         </div>
 
         <div v-if="job" class="vmlb-llm-job">
           <div class="vmlb-llm-agreement-head">
             <span class="vmlb-label">{{ job.status === 'queued' ? 'Waiting for the worker' : 'Labelling' }}</span>
-            <span class="vmlb-muted vmlb-num">{{ job.done }} of {{ count(job.total, 'item') }} done</span>
+            <span class="vmlb-muted vmlb-num">{{ job.done }} of {{ count(job.total, 'text instance') }} done</span>
           </div>
           <div
             class="vmlb-llm-bar"
@@ -293,7 +293,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           </div>
           <p class="vmlb-muted">
             Keep <code>{labels}</code> and <code>{text}</code> in the template, once each. <code>{examples}</code> adds up to
-            five items you labelled.
+            five text instances you labelled.
           </p>
           <button class="vmlb-btn-secondary" type="submit" :disabled="isBusy || budgetExhausted">Save as a new version</button>
         </form>

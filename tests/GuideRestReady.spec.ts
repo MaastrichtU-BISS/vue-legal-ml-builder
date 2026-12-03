@@ -101,9 +101,9 @@ describe('step 5, Do the rest: the estimate', () => {
     const every = wrapper.find('input[type="radio"][value="all"]')
     const next = wrapper.find('input[type="radio"][value="next"]')
     expect((every.element as HTMLInputElement).checked).toBe(true)
-    expect(every.element.closest('label')!.textContent).toContain('Every item still to label (28)')
+    expect(every.element.closest('label')!.textContent).toContain('Every text instance still to label (28)')
     expect((next.element as HTMLInputElement).checked).toBe(false)
-    expect(next.element.closest('label')!.textContent).toContain('Only the next N items')
+    expect(next.element.closest('label')!.textContent).toContain('Only the next N text instances')
     // Not today's panel: the step has its own controls.
     expect(guide(wrapper).find('section[aria-label="LLM suggestions"]').exists()).toBe(false)
     wrapper.unmount()
@@ -126,7 +126,7 @@ describe('step 5, Do the rest: the estimate', () => {
     expect(adapter.estimateLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28))
     expect(guide(wrapper).text()).toContain('About 42,000 tokens. You have 158,000 left this month.')
     expect(guide(wrapper).text()).not.toContain('provider charges')
-    expect(button(wrapper, 'Start labelling 28 items')).toBeDefined()
+    expect(button(wrapper, 'Start labelling 28 text instances')).toBeDefined()
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -138,7 +138,7 @@ describe('step 5, Do the rest: the estimate', () => {
     ;(work.element as HTMLButtonElement).focus()
     await click(wrapper, 'Work out the cost')
 
-    expect(document.activeElement).toBe(button(wrapper, 'Start labelling 28 items')!.element)
+    expect(document.activeElement).toBe(button(wrapper, 'Start labelling 28 text instances')!.element)
     wrapper.unmount()
   })
 
@@ -151,7 +151,7 @@ describe('step 5, Do the rest: the estimate', () => {
 
     expect(adapter.listAnnotationTasks).toHaveBeenCalledWith('p1', { status: 'pending', datasetId: 'ds-1' })
     expect(adapter.estimateLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p0', 'p1', 'p2', 'p3', 'p4'])
-    expect(button(wrapper, 'Start labelling 5 items')).toBeDefined()
+    expect(button(wrapper, 'Start labelling 5 text instances')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -193,8 +193,8 @@ describe('step 5, Do the rest: the estimate', () => {
 
     await click(wrapper, 'Work out the cost')
 
-    expect(alerts(wrapper)).toContain("That's more than you have left this month. Choose fewer items, or add your own key.")
-    expect(button(wrapper, 'Start labelling 28 items')).toBeUndefined()
+    expect(alerts(wrapper)).toContain("That's more than you have left this month. Choose fewer text instances, or add your own key.")
+    expect(button(wrapper, 'Start labelling 28 text instances')).toBeUndefined()
     wrapper.unmount()
   })
 })
@@ -213,12 +213,12 @@ describe("step 5, Do the rest: a free model's daily allowance (BAIGLE #225)", ()
     await click(wrapper, 'Work out the cost')
 
     expect(guide(wrapper).text()).toContain(
-      "This free model allows about 50 requests a day on OpenRouter, and this batch has 80 items. The job will stop when the allowance runs out; what's done is kept.",
+      "This free model allows about 50 requests a day on OpenRouter, and this batch has 80 text instances. The job will stop when the allowance runs out; what's done is kept.",
     )
-    const start = button(wrapper, 'Start labelling 80 items')
+    const start = button(wrapper, 'Start labelling 80 text instances')
     expect(start).toBeDefined()
     expect(start!.attributes('disabled')).toBeUndefined()
-    await click(wrapper, 'Start labelling 80 items')
+    await click(wrapper, 'Start labelling 80 text instances')
     expect(adapter.startLlmAnnotation).toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -328,7 +328,7 @@ describe('step 5, Do the rest: a free model on the shared key (BAIGLE #225 counc
     await click(wrapper, 'Work out the cost')
     expect(guide(wrapper).text()).toContain('About 42,000 tokens.')
     expect(guide(wrapper).text()).not.toContain('left this month')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     expect(adapter.startLlmAnnotation).toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -372,7 +372,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     expect(wrapper.find('input[type="number"]').attributes('max')).toBe('4')
     // The next 2 served are p1 and p3; p1 already has the AI's answer.
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ['p3'])
-    await click(wrapper, 'Start labelling 1 item')
+    await click(wrapper, 'Start labelling 1 text instance')
     expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'])
     wrapper.unmount()
   })
@@ -381,7 +381,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     const { adapter, wrapper } = await nextN(2, { listLlmSuggestions: suggestionList(() => [answered('p1'), answered('p3')]) })
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain("The next 2 items already have the AI's answer, so it won't label them again. Choose more items.")
+    expect(alerts(wrapper)).toContain("The next 2 text instances already have the AI's answer, so it won't label them again. Choose more text instances.")
     // Still choosing: the items after them can still go to the AI.
     expect(button(wrapper, 'Work out the cost')).toBeDefined()
     wrapper.unmount()
@@ -389,10 +389,10 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
 
   it('drops the error about the last choice once the choice changes', async () => {
     const { wrapper } = await nextN(2, { listLlmSuggestions: suggestionList(() => [answered('p1'), answered('p3')]) })
-    expect(alerts(wrapper).join(' ')).toContain('Choose more items')
+    expect(alerts(wrapper).join(' ')).toContain('Choose more text instances')
 
     await wrapper.find('input[type="number"]').setValue(3)
-    expect(alerts(wrapper).join(' ')).not.toContain('Choose more items')
+    expect(alerts(wrapper).join(' ')).not.toContain('Choose more text instances')
     wrapper.unmount()
   })
 
@@ -403,10 +403,10 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
 
     // p1 left the queue meanwhile (accepted in Check, labelled or skipped).
     listAnnotationTasks.mockResolvedValue(scored.filter((t) => t.id !== 'p1'))
-    await click(wrapper, 'Start labelling 2 items')
+    await click(wrapper, 'Start labelling 2 text instances')
 
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
+    expect(alerts(wrapper)).toContain('The text instances still to label changed since the cost was worked out. Work it out again.')
     expect(button(wrapper, 'Work out the cost')).toBeDefined()
     wrapper.unmount()
   })
@@ -415,7 +415,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     const { adapter, wrapper } = await nextN(1, { listLlmSuggestions: suggestionList(() => [answered('p1')]) })
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain("The next item already has the AI's answer, so it won't label it again. Choose more items.")
+    expect(alerts(wrapper)).toContain("The next text instance already has the AI's answer, so it won't label it again. Choose more text instances.")
     wrapper.unmount()
   })
 
@@ -431,7 +431,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     await click(wrapper, 'Work out the cost')
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain("Couldn't read the items still to label. Try again.")
+    expect(alerts(wrapper)).toContain("Couldn't read the text instances still to label. Try again.")
     wrapper.unmount()
   })
 
@@ -447,7 +447,7 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     await click(wrapper, 'Work out the cost')
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain("Couldn't read the items still to label. Try again.")
+    expect(alerts(wrapper)).toContain("Couldn't read the text instances still to label. Try again.")
     wrapper.unmount()
   })
 })
@@ -464,12 +464,12 @@ describe('step 5, Do the rest: the running job', () => {
     })
 
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
     expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28))
     expect(adapter.getLlmJob).toHaveBeenCalledWith('job-1')
-    expect(guide(wrapper).text()).toContain('12 of 28 items done')
+    expect(guide(wrapper).text()).toContain('12 of 28 text instances done')
     expect(guide(wrapper).find('[role="progressbar"]').attributes('aria-valuenow')).toBe('12')
     expect(liveRegion(wrapper).text()).toBe('Labelling: 12 of 28 done.')
     // One live region for the whole guide.
@@ -481,7 +481,7 @@ describe('step 5, Do the rest: the running job', () => {
   it('picks a job left running up again from the server when the student comes back', async () => {
     const getLlmJob = vi.fn().mockResolvedValue({ status: 'running', total: 28, done: 20, created: 20 })
     const { adapter, wrapper } = await mounted({ overrides: { getLlmJob } })
-    expect(guide(wrapper).text()).not.toContain('items done')
+    expect(guide(wrapper).text()).not.toContain('text instances done')
     wrapper.unmount()
 
     // The first visit started it; only its id was kept in the browser.
@@ -489,7 +489,7 @@ describe('step 5, Do the rest: the running job', () => {
     const again = await mounted({ overrides: { getLlmJob } })
 
     expect(getLlmJob).toHaveBeenCalledWith('job-1')
-    expect(guide(again.wrapper).text()).toContain('20 of 28 items done')
+    expect(guide(again.wrapper).text()).toContain('20 of 28 text instances done')
     expect(liveRegion(again.wrapper).text()).toBe('Labelling: 20 of 28 done.')
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
     again.wrapper.unmount()
@@ -517,7 +517,7 @@ describe('step 5, Do the rest: the running job', () => {
     const { wrapper } = await mounted({ overrides: { getLlmJob } })
     await poll()
 
-    expect(guide(wrapper).text()).toContain('20 of 28 items done')
+    expect(guide(wrapper).text()).toContain('20 of 28 text instances done')
     wrapper.unmount()
   })
 
@@ -532,7 +532,7 @@ describe('step 5, Do the rest: the running job', () => {
     })
 
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     await poll()
     expect(liveRegion(wrapper).text()).toBe('Labelling: 1 of 28 done.')
 
@@ -576,7 +576,7 @@ describe('step 5, Do the rest: a failed job', () => {
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ids(8, 28))
     expect(alerts(wrapper)).not.toContain('The LLM service returned an error. Labelling stopped after 10 of 28. Those 8 are kept.')
     expect(guide(wrapper).text()).toContain('8 AI labels are already waiting. They are kept, and you accept them with the rest.')
-    expect(button(wrapper, 'Start labelling 20 items')).toBeDefined()
+    expect(button(wrapper, 'Start labelling 20 text instances')).toBeDefined()
     expect(button(wrapper, 'Accept 8 AI labels')).toBeUndefined()
     wrapper.unmount()
 
@@ -628,7 +628,7 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
       },
     })
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
     getLlmStatus.mockResolvedValue(changed)
@@ -678,7 +678,7 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
       },
     })
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
     // A new model with no check passed yet: the guide lands on Try it.
@@ -710,7 +710,7 @@ describe('step 5, Do the rest: a job stopped because the AI provider changed (BA
       },
     })
     await click(mountedWith.wrapper, 'Work out the cost')
-    await click(mountedWith.wrapper, 'Start labelling 28 items')
+    await click(mountedWith.wrapper, 'Start labelling 28 text instances')
     await poll()
     getLlmStatus.mockResolvedValue(next)
     job = stopped as LlmJob
@@ -876,8 +876,8 @@ describe('step 5, Do the rest: when the AI has finished', () => {
     })
 
     expect(currentStep(wrapper).text()).toContain('Do the rest')
-    expect(guide(wrapper).text()).toContain('1 item is left for you to label.')
-    expect(guide(wrapper).text()).toContain('Label it yourself in the item below.')
+    expect(guide(wrapper).text()).toContain('1 text instance is left for you to label.')
+    expect(guide(wrapper).text()).toContain('Label it yourself in the text instance below.')
     expect(button(wrapper, 'Work out the cost')).toBeUndefined()
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -889,7 +889,7 @@ describe('step 5, Do the rest: when the AI has finished', () => {
       overrides: { listLlmSuggestions: vi.fn().mockResolvedValue(twelve), bulkAcceptLlmSuggestions },
     })
 
-    expect(guide(wrapper).text()).toContain('The AI labelled 12 items.')
+    expect(guide(wrapper).text()).toContain('The AI labelled 12 text instances.')
     expect(adapter.bulkAcceptLlmSuggestions).not.toHaveBeenCalled()
     expect(adapter.confirmLlmSuggestion).not.toHaveBeenCalled()
 
@@ -916,11 +916,11 @@ describe('step 5, Do the rest: when the AI has finished', () => {
     })
 
     await click(wrapper, 'Let the AI label more first')
-    expect(wrapper.find('input[type="radio"][value="all"]').element.closest('label')!.textContent).toContain('Every item still to label (16)')
+    expect(wrapper.find('input[type="radio"][value="all"]').element.closest('label')!.textContent).toContain('Every text instance still to label (16)')
     await click(wrapper, 'Work out the cost')
 
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ids(12, 28))
-    expect(button(wrapper, 'Start labelling 16 items')).toBeDefined()
+    expect(button(wrapper, 'Start labelling 16 text instances')).toBeDefined()
     expect(button(wrapper, 'Accept 12 AI labels')).toBeUndefined()
 
     // The next 15 are the next 15 the queue serves: the AI labels only the 3
@@ -972,7 +972,7 @@ describe('step 5, Do the rest: when the AI has finished', () => {
     await click(wrapper, 'Go to Ready to train')
 
     expect(currentStep(wrapper).text()).toContain('Ready to train')
-    expect(guide(wrapper).text()).toContain('28 items are still unlabelled. You can train now, or label them later.')
+    expect(guide(wrapper).text()).toContain('28 text instances are still unlabelled. You can train now, or label them later.')
     expect(guide(wrapper).find('a[href="/models/create?project=p1"]').text()).toBe('Create model')
     wrapper.unmount()
   })
@@ -1076,7 +1076,7 @@ describe('out of tokens or a failed key: back to Connect AI', () => {
     })
 
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
     expect(currentStep(wrapper).text()).toContain('Connect AI')
@@ -1094,7 +1094,7 @@ describe('out of tokens or a failed key: back to Connect AI', () => {
     })
 
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
 
     expect(currentStep(wrapper).text()).toContain('Connect AI')
     expect(alerts(wrapper).join(' ')).toContain("This month's shared AI allowance is used up.")
@@ -1211,7 +1211,7 @@ describe('out of tokens or a failed key: back to Connect AI', () => {
       },
     })
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 28 items')
+    await click(wrapper, 'Start labelling 28 text instances')
     expect(currentStep(wrapper).text()).toContain('Connect AI')
 
     await wrapper.find('input[type="password"]').setValue('sk-own')
@@ -1220,7 +1220,7 @@ describe('out of tokens or a failed key: back to Connect AI', () => {
 
     expect(currentStep(wrapper).text()).toContain('Do the rest')
     expect(button(wrapper, 'Work out the cost')).toBeDefined()
-    expect(button(wrapper, 'Start labelling 28 items')).toBeUndefined()
+    expect(button(wrapper, 'Start labelling 28 text instances')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -1310,7 +1310,7 @@ describe('step 6, Ready to train', () => {
     })
 
     expect(currentStep(wrapper).text()).toContain('Ready to train')
-    expect(guide(wrapper).text()).toContain('2 items are still unlabelled. You can train now, or label them later.')
+    expect(guide(wrapper).text()).toContain('2 text instances are still unlabelled. You can train now, or label them later.')
     expect(guide(wrapper).find('a[href="/models/create?project=p1"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -1368,7 +1368,7 @@ describe('step 6, Ready to train', () => {
       },
     })
 
-    expect(guide(wrapper).text()).toContain("The AI labelled 1 item. It isn't a label yet: accept it to make it yours, or check it first.")
+    expect(guide(wrapper).text()).toContain("The AI labelled 1 text instance. It isn't a label yet: accept it to make it yours, or check it first.")
     wrapper.unmount()
   })
 
@@ -1472,12 +1472,12 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await wrapper.find('input[type="radio"][value="next"]').setValue(true)
     await wrapper.find('input[type="number"]').setValue(2)
     await click(shown, 'Work out the cost')
-    expect(button(shown, 'Start labelling 2 items')).toBeDefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeDefined()
 
     // Skip (or a label saved): the view serves the next item.
     await wrapper.setProps({ currentTaskId: 'p1' })
     await flushPromises()
-    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeUndefined()
     expect(button(shown, 'Work out the cost')).toBeDefined()
     wrapper.unmount()
   })
@@ -1503,21 +1503,21 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await wrapper.find('input[type="radio"][value="next"]').setValue(true)
     await wrapper.find('input[type="number"]').setValue(2)
     await click(shown, 'Work out the cost')
-    expect(button(shown, 'Start labelling 2 items')).toBeDefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeDefined()
 
     // Skip pressed: until the next item is on screen, Start is gone.
     await wrapper.setProps({ busy: true })
     await flushPromises()
-    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeUndefined()
     // Nor does a cost worked out meanwhile bring it back.
     await click(shown, 'Work out the cost')
-    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeUndefined()
 
     // The skip went through but the next item didn't load: the item on screen
     // is unchanged, and the cost is still worked out again.
     await wrapper.setProps({ busy: false })
     await flushPromises()
-    expect(button(shown, 'Start labelling 2 items')).toBeUndefined()
+    expect(button(shown, 'Start labelling 2 text instances')).toBeUndefined()
     expect(button(shown, 'Work out the cost')).toBeDefined()
     wrapper.unmount()
   })
@@ -1550,14 +1550,14 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     // Start's read answers with the list from before the Skip, which lands meanwhile.
     let answer: (value: AnnotationTask[]) => void = () => {}
     listAnnotationTasks.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
-    await button(shown, 'Start labelling 2 items')!.trigger('click')
+    await button(shown, 'Start labelling 2 text instances')!.trigger('click')
     await wrapper.setProps({ busy: true })
     await wrapper.setProps({ currentTaskId: 'p1', busy: false })
     answer(tasks)
     await flushPromises()
 
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(shown)).toContain('The items still to label changed since the cost was worked out. Work it out again.')
+    expect(alerts(shown)).toContain('The text instances still to label changed since the cost was worked out. Work it out again.')
     wrapper.unmount()
   })
 
@@ -1587,7 +1587,7 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
     expect(wrapper.emitted('requeue')).toHaveLength(1)
-    expect(alerts(shown)).toContain('The order of the items changed, so the next item is shown again. Work out the cost again.')
+    expect(alerts(shown)).toContain('The order of the text instances changed, so the next text instance is shown again. Work out the cost again.')
     wrapper.unmount()
   })
 
@@ -1616,7 +1616,7 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await click(shown, 'Work out the cost')
 
     expect(wrapper.emitted('requeue')).toBeUndefined()
-    expect(alerts(shown).join(' ')).not.toContain('The order of the items changed')
+    expect(alerts(shown).join(' ')).not.toContain('The order of the text instances changed')
     wrapper.unmount()
   })
 
@@ -1692,7 +1692,7 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await wrapper.find('input[type="number"]').setValue(1)
     await flushPromises()
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 1 item')
+    await click(wrapper, 'Start labelling 1 text instance')
     await poll()
 
     expect(button(wrapper, 'Accept 1 AI label')).toBeDefined()
@@ -1717,7 +1717,7 @@ describe('Do the rest follow-ups (BAIGLE #213)', () => {
     await wrapper.find('input[type="number"]').setValue(2)
     await flushPromises()
     await click(wrapper, 'Work out the cost')
-    await click(wrapper, 'Start labelling 1 item')
+    await click(wrapper, 'Start labelling 1 text instance')
     await poll()
 
     expect(button(wrapper, 'Accept 1 AI label')).toBeUndefined()
@@ -1860,7 +1860,7 @@ describe('the item on screen while the guide shows and the Model orders the queu
     await click(wrapper, 'Work out the cost')
 
     expect(adapter.estimateLlmAnnotation).not.toHaveBeenCalled()
-    expect(alerts(wrapper)).toContain('The order of the items changed, so the next item is shown again. Work out the cost again.')
+    expect(alerts(wrapper)).toContain('The order of the text instances changed, so the next text instance is shown again. Work out the cost again.')
     expect(getNextAnnotationTask).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('Row 2 of the Dataset')
     wrapper.unmount()

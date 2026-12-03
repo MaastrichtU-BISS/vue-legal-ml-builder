@@ -64,7 +64,7 @@ export function useAnnotation(adapter: MLAdapter) {
       skippedToReview.value = (await adapter.listAnnotationTasks?.(projectId, { status: 'skipped', datasetId })) ?? []
       await loadNext(projectId, datasetId)
     } catch (err) {
-      fail(err, 'Failed to load skipped items')
+      fail(err, 'Failed to load skipped text instances')
     }
   }
 
@@ -100,7 +100,7 @@ export function useAnnotation(adapter: MLAdapter) {
   }
 
   function skip(projectId: Id, datasetId?: Id) {
-    return submit(() => adapter.skipAnnotation(task.value!.id), projectId, datasetId, 'Failed to skip item')
+    return submit(() => adapter.skipAnnotation(task.value!.id), projectId, datasetId, 'Failed to skip text instance')
   }
 
   /** Accepts an LLM suggestion for the item on screen, or corrects it with `label`. */

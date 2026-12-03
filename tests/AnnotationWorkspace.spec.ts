@@ -77,8 +77,8 @@ describe('AnnotationWorkspace when the next item fails to load (BAIGLE #242)', (
 
     await wrapper.findAll('button').find((b) => b.text() === 'Skip')!.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain("The next item didn't load.")
-    expect(wrapper.text()).not.toContain('Review skipped items')
+    expect(wrapper.text()).toContain("The next text instance didn't load.")
+    expect(wrapper.text()).not.toContain('Review skipped text instances')
 
     await wrapper.findAll('button').find((b) => b.text() === 'Try again')!.trigger('click')
     await flushPromises()
@@ -228,7 +228,7 @@ describe('AnnotationWorkspace on legal-annotation-kit', () => {
     await saveInKit(wrapper)
 
     expect(adapter.saveAnnotationAssignment).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Choose a label for this item.')
+    expect(wrapper.text()).toContain('Choose a label for this text instance.')
     wrapper.unmount()
   })
 
@@ -332,8 +332,8 @@ describe('AnnotationWorkspace on legal-annotation-kit', () => {
     // Since #147 labels from the file count too, so "You annotated" would be wrong.
     const { wrapper } = await mounted({ getNextAnnotationTask: queue(null, { total: 4, annotated: 4, percentage: 100 }) })
 
-    expect(wrapper.text()).toContain('Every item has a label')
-    expect(wrapper.text()).toContain('4 of 4 items are labelled.')
+    expect(wrapper.text()).toContain('Every text instance has a label')
+    expect(wrapper.text()).toContain('4 of 4 text instances are labelled.')
     wrapper.unmount()
   })
 
@@ -344,8 +344,8 @@ describe('AnnotationWorkspace on legal-annotation-kit', () => {
       listAnnotationTasks: vi.fn().mockResolvedValue([skipped]),
     })
 
-    expect(wrapper.text()).toContain('1 skipped item left')
-    await clickText(wrapper, 'Review skipped items')
+    expect(wrapper.text()).toContain('1 skipped text instance left')
+    await clickText(wrapper, 'Review skipped text instances')
 
     expect(wrapper.text()).toContain('Skipped clause.')
     wrapper.unmount()
@@ -356,8 +356,28 @@ describe('AnnotationWorkspace on legal-annotation-kit', () => {
       getNextAnnotationTask: queue(null, { total: 10, annotated: 8, percentage: 80, holdout_remaining: 2 } as never),
     })
 
-    expect(wrapper.text()).toContain('2 held-back items left')
+    expect(wrapper.text()).toContain('2 held-back text instances left')
     expect(wrapper.text()).not.toContain('skipped')
     wrapper.unmount()
+  })
+})
+
+describe('AnnotationWorkspace labelling tips (BAIGLE #248)', () => {
+  it('shows the tips above the labelling area on a first visit, and not once dismissed', async () => {
+    localStorage.removeItem('vmlb:labelling-tips:dismissed')
+    const wrapper = mount(AnnotationWorkspace, { props: { adapter: annotatingAdapter(), projectId: 'p1' } })
+    await flushPromises()
+    const tips = wrapper.find('section#vmlb-labelling-tips')
+    expect(tips.exists()).toBe(true)
+    expect(tips.text()).toContain('How many to label')
+    wrapper.unmount()
+
+    localStorage.setItem('vmlb:labelling-tips:dismissed', '1')
+    const again = mount(AnnotationWorkspace, { props: { adapter: annotatingAdapter(), projectId: 'p1' } })
+    await flushPromises()
+    expect(again.find('section#vmlb-labelling-tips').attributes('style')).toContain('display: none')
+    expect(again.find('button[aria-controls="vmlb-labelling-tips"]').text()).toBe('Labelling tips')
+    again.unmount()
+    localStorage.removeItem('vmlb:labelling-tips:dismissed')
   })
 })

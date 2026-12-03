@@ -20,7 +20,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   { key: 'labels', short: 'Your labels', title: 'Name your labels', time: 'About 2 minutes' },
   { key: 'connect', short: 'Connect AI', title: 'Connect an AI', time: 'About 2 minutes' },
   { key: 'show', short: 'Show it how', title: 'Show the AI how you label', time: 'About 5 minutes' },
-  { key: 'try', short: 'Try it', title: 'Try the AI on a few items', time: 'About 10 minutes' },
+  { key: 'try', short: 'Try it', title: 'Try the AI on a few text instances', time: 'About 10 minutes' },
   { key: 'rest', short: 'Do the rest', title: 'Let the AI label the rest', time: 'A few minutes' },
   { key: 'ready', short: 'Ready to train', title: 'Your dataset is ready to train', time: null },
 ]
@@ -112,18 +112,28 @@ export function agreementLow(agreement: LlmAgreement | null): boolean {
   return agreement.checked >= agreement.min_sample && agreement.rate < agreement.threshold
 }
 
-/** Try it's running count, in the server's own sample size and threshold.
- * Without the server's check there are no numbers to give. */
+/** Try it's running count, in the server's own sample size and threshold:
+ * how many are checked out of the sample, how many the student agreed with,
+ * and what is left. Without the server's check there are no numbers to give. */
 export function agreementLine(agreement: LlmAgreement | null): string {
   if (!agreement) return 'Each answer counts toward the check.'
   const { checked, agreed, min_sample: minSample } = agreement
+  const progress = `${checkedCount(agreement)}.`
+  const agreedLine = checked === 1
+    ? (agreed ? ' You agreed with the AI on it.' : ' You picked a different label from the AI.')
+    : checked ? ` You agreed with the AI on ${agreed} of them.` : ''
   const left = Math.max(minSample - checked, 0)
-  if (left > 0) {
-    const more = `${left} more to check before it can label the rest.`
-    return checked ? `The AI agreed with you on ${agreed} of ${checked}. ${more}` : `${more[0].toUpperCase()}${more.slice(1)}`
-  }
+  if (left > 0) return `${progress}${agreedLine} ${left} more to check before it can label the rest.`
   const threshold = Math.round(agreement.threshold * 100)
-  return `The AI agreed with you on ${agreed} of ${checked}. It needs to agree at least ${threshold}% of the time before it can label the rest.`
+  return `${progress}${agreedLine} You need to agree with it at least ${threshold}% of the time before it can label the rest.`
+}
+
+/** How many answers are checked against the server's sample size: "12 of 30
+ * checked", and past the sample "34 checked (30 needed)", so the target never
+ * seems to grow. */
+export function checkedCount(agreement: Pick<LlmAgreement, 'checked' | 'min_sample'>): string {
+  const { checked, min_sample: minSample } = agreement
+  return checked <= minSample ? `${checked} of ${minSample} checked` : `${checked} checked (${minSample} needed)`
 }
 
 /** One label's count in Show it how, and the count it can still reach. */
@@ -369,6 +379,28 @@ export function writeGuidePreference(datasetId: Id, hidden: boolean): void {
     window.localStorage.setItem(guideStorageKey(datasetId), hidden ? '1' : '0')
   } catch {
     // No storage: the choice lasts for this visit only.
+  }
+}
+
+/** The labelling tips shown on a browser's first visit to the annotation
+ * view. One key for every Dataset: the tips are about labelling in general. */
+export const LABELLING_TIPS_KEY = 'vmlb:labelling-tips:dismissed'
+
+/** The tips were dismissed in this browser. Unreadable storage counts as not
+ * dismissed, so the tips show. */
+export function readTipsDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(LABELLING_TIPS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function writeTipsDismissed(): void {
+  try {
+    window.localStorage.setItem(LABELLING_TIPS_KEY, '1')
+  } catch {
+    // No storage: the tips stay dismissed for this visit only.
   }
 }
 

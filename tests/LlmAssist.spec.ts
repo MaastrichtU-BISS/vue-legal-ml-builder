@@ -320,7 +320,7 @@ describe('LLM assistance: suggestions for the batch', () => {
 
     await click(wrapper, 'Suggest labels for this batch')
 
-    expect(panel(wrapper).text()).toContain('2 suggestions ready. 1 item already had one. 1 answer was discarded because it did not give one of your labels.')
+    expect(panel(wrapper).text()).toContain('2 suggestions ready. 1 text instance already had one. 1 answer was discarded because it did not give one of your labels.')
     expect(wrapper.text()).toContain('The clause sets out a penalty for an offence.')
     wrapper.unmount()
   })
@@ -503,9 +503,9 @@ describe('LLM assistance: agreement and bulk accept', () => {
     const { wrapper } = await mounted({ getLlmAgreement: vi.fn().mockResolvedValue(partway) })
 
     const text = panel(wrapper).text()
-    expect(text).toContain('12 of 30 items checked')
-    expect(text).toContain('10 of 12 suggestions matched your label (83%).')
-    expect(text).toContain('Bulk accept unlocks at 30 checked items with at least 80% agreement.')
+    expect(text).toContain('12 of 30 checked')
+    expect(text).toContain('You agreed with the AI on 10 of 12 (83%).')
+    expect(text).toContain('Bulk accept unlocks at 30 checked text instances with at least 80% agreement.')
     expect(wrapper.find('[aria-label="LLM suggestions"] [role="progressbar"]').attributes('aria-valuenow')).toBe('12')
     expect(button(wrapper, 'Accept all waiting suggestions')?.attributes('disabled')).toBeDefined()
     wrapper.unmount()
@@ -514,8 +514,8 @@ describe('LLM assistance: agreement and bulk accept', () => {
   it('says when nothing has been checked yet', async () => {
     const { wrapper } = await mounted()
 
-    expect(panel(wrapper).text()).toContain('0 of 30 items checked')
-    expect(panel(wrapper).text()).toContain('Accept or correct suggestions, or label their items yourself, to check the LLM against your own labels.')
+    expect(panel(wrapper).text()).toContain('0 of 30 checked')
+    expect(panel(wrapper).text()).toContain('Accept or correct suggestions, or label their text instances yourself, to see whether the AI labels the way you would.')
     wrapper.unmount()
   })
 
@@ -533,7 +533,7 @@ describe('LLM assistance: agreement and bulk accept', () => {
   it('accepts every waiting suggestion once the check passes, then reloads the queue', async () => {
     const bulkAcceptLlmSuggestions = vi.fn().mockResolvedValue({ accepted: 12, agreement: passed })
     const { adapter, wrapper } = await mounted({ getLlmAgreement: vi.fn().mockResolvedValue(passed), bulkAcceptLlmSuggestions })
-    expect(panel(wrapper).text()).toContain('27 of 30 suggestions matched your label (90%).')
+    expect(panel(wrapper).text()).toContain('You agreed with the AI on 27 of 30 (90%).')
     const loads = vi.mocked(adapter.getNextAnnotationTask).mock.calls.length
 
     await click(wrapper, 'Accept all waiting suggestions')
@@ -632,16 +632,16 @@ describe('LLM assistance: labelling many items at once', () => {
     const estimateLlmAnnotation = vi.fn().mockResolvedValue({ ...estimate, tasks: 2 })
     const { adapter, wrapper } = await mounted({ listAnnotationTasks: vi.fn().mockResolvedValue(pending), estimateLlmAnnotation })
 
-    expect(section(wrapper).find('summary').text()).toBe('Label many items at once')
+    expect(section(wrapper).find('summary').text()).toBe('Label many text instances at once')
     await section(wrapper).find('input[name="count"]').setValue(2)
     await click(wrapper, 'Estimate the cost')
 
     expect(estimateLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2'])
     expect(adapter.startLlmAnnotation).not.toHaveBeenCalled()
     const text = section(wrapper).text()
-    expect(text).toContain('2 items, about 4,200 tokens. Text is sent to openrouter.ai.')
+    expect(text).toContain('2 text instances, about 4,200 tokens. Text is sent to openrouter.ai.')
     expect(text).toContain('150,000 tokens left this month.')
-    expect(button(wrapper, 'Start labelling 2 items')).toBeDefined()
+    expect(button(wrapper, 'Start labelling 2 text instances')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -662,8 +662,8 @@ describe('LLM assistance: labelling many items at once', () => {
 
     await click(wrapper, 'Estimate the cost')
 
-    expect(section(wrapper).text()).toContain('This is more than your remaining monthly limit. Label fewer items, or add your own API key.')
-    expect(button(wrapper, 'Start labelling 3 items')?.attributes('disabled')).toBeDefined()
+    expect(section(wrapper).text()).toContain('This is more than your remaining monthly limit. Label fewer text instances, or add your own API key.')
+    expect(button(wrapper, 'Start labelling 3 text instances')?.attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -679,13 +679,13 @@ describe('LLM assistance: labelling many items at once', () => {
     const { wrapper } = await mounted({ listAnnotationTasks, estimateLlmAnnotation, startLlmAnnotation, getLlmJob, listLlmSuggestions })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'])
     expect(getLlmJob).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(3000)
     expect(getLlmJob).toHaveBeenCalledWith('job-1')
-    expect(section(wrapper).text()).toContain('1 of 3 items done')
+    expect(section(wrapper).text()).toContain('1 of 3 text instances done')
     expect(section(wrapper).find('[role="progressbar"]').attributes('aria-valuenow')).toBe('1')
 
     const listed = listLlmSuggestions.mock.calls.length
@@ -711,7 +711,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     await vi.advanceTimersByTimeAsync(3000)
 
     expect(section(wrapper).text()).toContain('The monthly limit was reached. Add your own API key to continue.')
@@ -726,9 +726,9 @@ describe('LLM assistance: labelling many items at once', () => {
     await click(wrapper, 'Estimate the cost')
 
     expect(section(wrapper).text()).toContain(
-      "This free model allows about 50 requests a day on OpenRouter, and this batch has 80 items. The job will stop when the allowance runs out; what's done is kept.",
+      "This free model allows about 50 requests a day on OpenRouter, and this batch has 80 text instances. The job will stop when the allowance runs out; what's done is kept.",
     )
-    expect(button(wrapper, 'Start labelling 80 items')?.attributes('disabled')).toBeUndefined()
+    expect(button(wrapper, 'Start labelling 80 text instances')?.attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -739,10 +739,10 @@ describe('LLM assistance: labelling many items at once', () => {
     await click(wrapper, 'Estimate the cost')
 
     expect(section(wrapper).text()).toContain(
-      "This free model has about 12 of its 50 requests a day left on OpenRouter, and this batch has 80 items. The job will stop when they run out; what's done is kept.",
+      "This free model has about 12 of its 50 requests a day left on OpenRouter, and this batch has 80 text instances. The job will stop when they run out; what's done is kept.",
     )
     expect(section(wrapper).text()).not.toContain('tokens left this month')
-    expect(button(wrapper, 'Start labelling 80 items')?.attributes('disabled')).toBeUndefined()
+    expect(button(wrapper, 'Start labelling 80 text instances')?.attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -753,9 +753,9 @@ describe('LLM assistance: labelling many items at once', () => {
     await click(wrapper, 'Estimate the cost')
 
     expect(section(wrapper).text()).toContain(
-      "This platform's free model shares about 50 requests a day on OpenRouter between everyone, about 12 are left today, and this batch has 80 items. The job will stop when they run out; what's done is kept.",
+      "This platform's free model shares about 50 requests a day on OpenRouter between everyone, about 12 are left today, and this batch has 80 text instances. The job will stop when they run out; what's done is kept.",
     )
-    expect(button(wrapper, 'Start labelling 80 items')?.attributes('disabled')).toBeUndefined()
+    expect(button(wrapper, 'Start labelling 80 text instances')?.attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -772,13 +772,13 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     await vi.advanceTimersByTimeAsync(3000)
     expect(section(wrapper).text()).toContain("Waiting up to 20s for the provider's per-minute limit…")
 
     await vi.advanceTimersByTimeAsync(3000)
     expect(section(wrapper).text()).toContain(error)
-    expect(section(wrapper).text()).toContain('Stopped after 2 of 3 items. The 2 suggestions made are kept.')
+    expect(section(wrapper).text()).toContain('Stopped after 2 of 3 text instances. The 2 suggestions made are kept.')
     // Not the shared key's monthly limit: the own-key form stays closed.
     expect(wrapper.find('details.vmlb-llm-add-key').attributes('open')).toBeUndefined()
     wrapper.unmount()
@@ -794,10 +794,10 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     await vi.advanceTimersByTimeAsync(3000)
     expect(section(wrapper).text()).toContain(error)
-    expect(section(wrapper).text()).toContain('Stopped after 0 of 3 items.')
+    expect(section(wrapper).text()).toContain('Stopped after 0 of 3 text instances.')
     expect(section(wrapper).text()).not.toContain('kept')
     wrapper.unmount()
   })
@@ -811,7 +811,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     expect(wrapper.find('.vmlb-alert-error').text()).toBe(words)
     wrapper.unmount()
   })
@@ -825,7 +825,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     await vi.advanceTimersByTimeAsync(3000)
 
     expect(section(wrapper).text()).toContain('The annotation job failed.')
@@ -845,7 +845,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false }))
     await vi.advanceTimersByTimeAsync(3000)
 
@@ -867,7 +867,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     const changed = llmStatus({ mode: 'byok', destination: 'api.openai.com', acknowledged: false })
     getLlmStatus.mockResolvedValue(changed)
     await vi.advanceTimersByTimeAsync(3000)
@@ -894,7 +894,7 @@ describe('LLM assistance: labelling many items at once', () => {
     })
 
     await click(wrapper, 'Estimate the cost')
-    await click(wrapper, 'Start labelling 3 items')
+    await click(wrapper, 'Start labelling 3 text instances')
     getLlmStatus.mockResolvedValue(llmStatus({ mode: 'byok', destination: 'other.example.net', acknowledged: false, key: { base_url: 'https://other.example.net/v1', model: 'm' } }))
     await vi.advanceTimersByTimeAsync(3000)
     expect(panel(wrapper).text()).toContain('The AI provider changed')

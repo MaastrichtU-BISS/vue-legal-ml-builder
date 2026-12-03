@@ -939,7 +939,7 @@ describe('step 2, Connect AI: the key', () => {
     // The check on paste passed for this key, so saving doesn't run it again.
     expect(listLlmModels).toHaveBeenCalledTimes(1)
     expect(adapter.saveLlmKey).toHaveBeenCalledTimes(1)
-    expect(guide(wrapper).text()).toContain("Your key works. One thing first: to suggest labels, the text of this project's items is sent to openrouter.ai.")
+    expect(guide(wrapper).text()).toContain("Your key works. One thing first: to suggest labels, the text of this project's text instances is sent to openrouter.ai.")
     wrapper.unmount()
   })
 
@@ -1016,7 +1016,7 @@ describe('step 2, Connect AI: the key', () => {
     await submitKey(wrapper)
 
     expect(adapter.saveLlmKey).toHaveBeenCalledTimes(1)
-    expect(guide(wrapper).text()).toContain("Your key is saved. One thing first: to suggest labels, the text of this project's items is sent to openrouter.ai.")
+    expect(guide(wrapper).text()).toContain("Your key is saved. One thing first: to suggest labels, the text of this project's text instances is sent to openrouter.ai.")
     expect(guide(wrapper).text()).not.toContain('Your key works.')
     wrapper.unmount()
   })
@@ -1171,9 +1171,9 @@ describe('step 2, Connect AI: consent', () => {
 
     const text = guide(wrapper).text()
     // No key check here (the adapter can't list models), so the key is saved, not known to work.
-    expect(text).toContain("Your key is saved. One thing first: to suggest labels, the text of this project's items is sent to openrouter.ai.")
-    expect(text).toContain('Only the item text, your label descriptions and a few items you labelled, as examples, are sent.')
-    expect(text).toContain('Items kept aside to test your model are never sent.')
+    expect(text).toContain("Your key is saved. One thing first: to suggest labels, the text of this project's text instances is sent to openrouter.ai.")
+    expect(text).toContain('Only the text, your label descriptions and a few text instances you labelled, as examples, are sent.')
+    expect(text).toContain('Text instances kept aside to test your model are never sent.')
     expect(button(wrapper, 'Allow sending to openrouter.ai')).toBeDefined()
     expect(button(wrapper, 'Label it myself instead')).toBeDefined()
     wrapper.unmount()
@@ -1239,7 +1239,7 @@ describe('step 3, Show it how', () => {
 
     expect(currentStep(wrapper).text()).toContain('Show it how')
     expect(guide(wrapper).text()).toContain(
-      'Label a few items yourself first. The AI learns what you mean from these: at least 3 of each label, 10 in total.',
+      'Label a few text instances yourself first. The AI learns what you mean from these: at least 3 of each label, 10 in total.',
     )
     const chips = guide(wrapper).find('ul[aria-label="Examples so far"]').findAll('li').map((li) => li.text())
     expect(chips[0]).toContain('Done:')
@@ -1268,7 +1268,7 @@ describe('step 3, Show it how', () => {
     })
 
     expect(guide(wrapper).text()).toContain(
-      "This item is kept aside to test your model later. You label these yourself; the AI never sees them. It doesn't count toward the 10.",
+      "This text instance is kept aside to test your model later. You label these yourself; the AI never sees them. It doesn't count toward the 10.",
     )
     wrapper.unmount()
   })
@@ -1282,7 +1282,7 @@ describe('step 3, Show it how', () => {
     })
 
     expect(currentStep(wrapper).text()).toContain('Show it how')
-    expect(guide(wrapper).text()).toContain("Only 2 items are left to label, so Other can reach at most 2. That's enough to continue.")
+    expect(guide(wrapper).text()).toContain("Only 2 text instances are left to label, so Other can reach at most 2. That's enough to continue.")
     expect(guide(wrapper).text()).not.toContain('so Civil can reach')
     expect(liveCount(wrapper).text()).toBe('9 of 10 examples labelled.')
     wrapper.unmount()
@@ -1295,7 +1295,7 @@ describe('step 3, Show it how', () => {
       stats: { total: 10, annotated: 9, percentage: 90 },
     })
 
-    expect(guide(wrapper).text()).toContain("Only 1 item is left to label, so Other can reach at most 2. That's enough to continue.")
+    expect(guide(wrapper).text()).toContain("Only 1 text instance is left to label, so Other can reach at most 2. That's enough to continue.")
     wrapper.unmount()
   })
 
@@ -1474,7 +1474,7 @@ describe('step 4, Try it', () => {
     const { adapter, wrapper } = await onTry()
 
     expect(currentStep(wrapper).text()).toContain('Try it')
-    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few items')
+    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few text instances')
     expect(adapter.createLlmSuggestions).toHaveBeenCalledTimes(1)
     expect(adapter.createLlmSuggestions).toHaveBeenCalledWith('ds-1', ['t1'])
     expect(card(wrapper).text()).toContain('The AI suggests Criminal')
@@ -1521,16 +1521,30 @@ describe('step 4, Try it', () => {
     wrapper.unmount()
   })
 
+  it('says plainly what to do on Try it, how many to check and why it matters (BAIGLE #248)', async () => {
+    localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
+    const { wrapper } = await onTry({
+      getLlmAgreement: vi.fn().mockResolvedValue(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12, min_sample: 20 })),
+    })
+    const text = guide(wrapper).text()
+    expect(text).toContain("See whether the AI labels the way you would. For each text instance, accept the AI's label if you agree, or pick your own.")
+    expect(text).toContain('Once 20 text instances are checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.')
+    expect(text).toContain('Why: once you agree with the AI often enough, it can label the rest for you, and you only need to check its work.')
+    expect(text).not.toContain('Check the AI against your own labels')
+    expect(liveCount(wrapper).text()).toBe('12 of 20 checked. You agreed with the AI on 10 of them. 8 more to check before it can label the rest.')
+    wrapper.unmount()
+  })
+
   it('counts the checks still needed from the server’s settings, in a polite live region', async () => {
     const { wrapper } = await onTry()
-    expect(liveCount(wrapper).text()).toBe('30 more to check before it can label the rest.')
+    expect(liveCount(wrapper).text()).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
     wrapper.unmount()
 
     localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
     const other = await onTry({
       getLlmAgreement: vi.fn().mockResolvedValue(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12, min_sample: 20, threshold: 0.9 })),
     })
-    expect(liveCount(other.wrapper).text()).toBe('The AI agreed with you on 10 of 12. 8 more to check before it can label the rest.')
+    expect(liveCount(other.wrapper).text()).toBe('12 of 20 checked. You agreed with the AI on 10 of them. 8 more to check before it can label the rest.')
     other.wrapper.unmount()
   })
 
@@ -1637,7 +1651,7 @@ describe('step 4, Try it', () => {
     })
 
     expect(adapter.createLlmSuggestions).not.toHaveBeenCalled()
-    expect(guide(wrapper).text()).toContain('This item is kept aside to test your model later. You label these yourself; the AI never sees them.')
+    expect(guide(wrapper).text()).toContain('This text instance is kept aside to test your model later. You label these yourself; the AI never sees them.')
     expect(button(wrapper, 'Accept Criminal')).toBeUndefined()
     wrapper.unmount()
   })
@@ -1648,7 +1662,7 @@ describe('step 4, Try it', () => {
       .mockResolvedValueOnce(llmAgreement({ model: 'mistral-small', prompt_version: 0, checked: 29, agreed: 26, rate: 26 / 29 }))
       .mockResolvedValue(llmAgreement({ model: 'mistral-small', prompt_version: 0, checked: 30, agreed: 27, rate: 0.9, unlocked: true }))
     const { wrapper } = await onTry({ getLlmAgreement })
-    expect(liveCount(wrapper).text()).toBe('The AI agreed with you on 26 of 29. 1 more to check before it can label the rest.')
+    expect(liveCount(wrapper).text()).toBe('29 of 30 checked. You agreed with the AI on 26 of them. 1 more to check before it can label the rest.')
 
     await click(wrapper, 'Accept Criminal')
     await flushPromises()
@@ -1728,7 +1742,7 @@ describe('step 4, Try it (PR #19 review)', () => {
 
     expect(liveRegions(wrapper)).toHaveLength(1)
     expect(liveRegions(wrapper)[0].element).toBe(region)
-    expect(region.textContent!.trim()).toBe('30 more to check before it can label the rest.')
+    expect(region.textContent!.trim()).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
     wrapper.unmount()
   })
 
@@ -1770,7 +1784,7 @@ describe('step 4, Try it (PR #19 review)', () => {
     release({ version: 1, template: DEFAULT_TEMPLATE, definitions: {} })
     await flushPromises()
 
-    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few items')
+    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few text instances')
     expect(listLlmSuggestions.mock.calls.every(([, status]) => status === 'pending')).toBe(true)
     expect(adapter.createLlmSuggestions).toHaveBeenCalledWith('ds-1', ['t1'])
     expect(button(wrapper, 'Accept Criminal')).toBeDefined()
@@ -1816,7 +1830,7 @@ describe('step 4, Try it (PR #19 review)', () => {
     await flushPromises()
 
     expect(confirmLlmSuggestion).toHaveBeenCalledTimes(1)
-    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this item.')
+    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this text instance.')
     expect(button(wrapper, 'Accept Criminal')).toBeDefined()
     wrapper.unmount()
   })
@@ -1962,7 +1976,7 @@ describe('step 4, Try it: improving the descriptions', () => {
 
     expect(currentStep(wrapper).text()).toContain('Try it')
     expect(stepHeading(wrapper).text()).toBe('Make your descriptions clearer')
-    expect(guide(wrapper).text()).toContain('The AI agreed with you on 21 of 30 (70%). It needs 80% before it can label the rest.')
+    expect(guide(wrapper).text()).toContain('30 of 30 checked. You agreed with the AI on 21 of them (70%). You need to agree with it at least 80% of the time before it can label the rest.')
     const rows = guide(wrapper).findAll('li').filter((li) => li.text().includes('A fine is due for late filing.'))
     expect(rows).toHaveLength(1)
     expect(rows[0].text()).toContain('Your label: Civil')
@@ -2011,9 +2025,9 @@ describe('step 4, Try it: improving the descriptions', () => {
       template: DEFAULT_TEMPLATE,
       definitions: { Civil: 'Disputes between private parties, such as contracts.', Criminal: 'Offences.' },
     })
-    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few items')
+    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few text instances')
     expect(document.activeElement).toBe(stepHeading(wrapper).element)
-    expect(guide(wrapper).find('[aria-live="polite"]').text()).toBe('30 more to check before it can label the rest.')
+    expect(guide(wrapper).find('[aria-live="polite"]').text()).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
     expect(adapter.createLlmSuggestions).toHaveBeenCalledWith('ds-1', ['t1'])
     expect(button(wrapper, 'Accept Criminal')).toBeDefined()
     wrapper.unmount()
@@ -2050,13 +2064,13 @@ describe('step 4, Try it: improving the descriptions', () => {
   it('keeps going one item at a time without ever unlocking bulk accept', async () => {
     const { adapter, wrapper } = await improving()
 
-    await click(wrapper, 'Keep going one item at a time')
+    await click(wrapper, 'Keep going one text instance at a time')
 
     expect(currentStep(wrapper).text()).toContain('Try it')
-    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few items')
+    expect(stepHeading(wrapper).text()).toBe('Try the AI on a few text instances')
     expect(button(wrapper, 'Accept Criminal')).toBeDefined()
     expect(guide(wrapper).find('[aria-live="polite"]').text()).toBe(
-      'The AI agreed with you on 21 of 30. It needs to agree at least 80% of the time before it can label the rest.',
+      '30 of 30 checked. You agreed with the AI on 21 of them. You need to agree with it at least 80% of the time before it can label the rest.',
     )
     expect(wrapper.text()).not.toContain('Accept all waiting suggestions')
     expect(adapter.bulkAcceptLlmSuggestions).not.toHaveBeenCalled()
@@ -2065,7 +2079,7 @@ describe('step 4, Try it: improving the descriptions', () => {
 })
 
 describe('phones: the folded Try it', () => {
-  it('reads Step 4 of 6 · Agreed X of Y, with the suggestion outside the folded part', async () => {
+  it('reads Step 4 of 6 · X of N checked, with the suggestion outside the folded part', async () => {
     localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
     const { wrapper } = await mounted({
       labels: ['Civil', 'Criminal'],
@@ -2078,9 +2092,9 @@ describe('phones: the folded Try it', () => {
     })
 
     const details = button(wrapper, 'Details')!
-    expect(details.element.parentElement!.textContent).toContain('Step 4 of 6 · Agreed 17 of 20')
+    expect(details.element.parentElement!.textContent).toContain('Step 4 of 6 · 20 of 30 checked')
     const body = wrapper.find(`#${details.attributes('aria-controls')}`)
-    expect(body.text()).toContain('Try the AI on a few items')
+    expect(body.text()).toContain('Try the AI on a few text instances')
     const accept = button(wrapper, 'Accept Criminal')!
     expect(body.element.contains(accept.element)).toBe(false)
     wrapper.unmount()
@@ -2136,7 +2150,7 @@ describe('Try it follow-ups (BAIGLE #211)', () => {
     // Read again, the server no longer has it waiting: the item is answered.
     expect(kitText(wrapper)).toBe('Clause two.')
     expect(wrapper.find('.vmlb-notice').text()).toBe('Your answer was saved')
-    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this item.')
+    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this text instance.')
     expect(button(wrapper, 'Accept Civil')).toBeDefined()
     wrapper.unmount()
   })
@@ -2246,7 +2260,7 @@ describe('Try it follow-ups (BAIGLE #211)', () => {
     })
 
     expect(adapter.createLlmSuggestions).toHaveBeenCalledTimes(1)
-    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this item.')
+    expect(guide(wrapper).text()).not.toContain('The AI has no suggestion for this text instance.')
     expect(guide(wrapper).text()).toContain("The AI didn't answer")
     expect(button(wrapper, 'Try again')).toBeDefined()
     wrapper.unmount()
@@ -2610,7 +2624,7 @@ describe('counting labels in one read (BAIGLE #224)', () => {
 
     expect(wrapper.find('.vmlb-guide-stale').exists()).toBe(true)
     const live = wrapper.find('[aria-live="polite"]').text()
-    expect(live).toContain('17 of 20')
+    expect(live).toContain('20 of 30 checked. You agreed with the AI on 17 of them.')
     expect(live).not.toContain('out of date')
     expect(wrapper.findAll('[aria-live]')).toHaveLength(1)
     wrapper.unmount()

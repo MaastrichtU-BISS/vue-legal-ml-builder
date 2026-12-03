@@ -5,6 +5,7 @@ import {
   GUIDE_STEPS,
   SHOW_TOTAL,
   agreementLine,
+  checkedCount,
   agreementLow,
   aiLabellable,
   aiLabelsToAccept,
@@ -583,7 +584,7 @@ const liveLine = computed(() => {
     const job = llm.job.value
     if (job?.status === 'queued' || job?.status === 'running') return jobLine.value
     if (job?.status === 'completed' && aiLabels.value.length) {
-      return `Labelling finished. The AI labelled ${count(aiLabels.value.length, 'item')}.`
+      return `Labelling finished. The AI labelled ${count(aiLabels.value.length, 'text instance')}.`
     }
   }
   return restNotice.value
@@ -813,7 +814,7 @@ function loadRest(): Promise<boolean> {
  * throws rather than fall back to an old list or to every pending item, and so
  * does a sample the AI has already answered in full. Undefined (every pending
  * item) only when the adapter can't list them. */
-const REQUEUED = 'The order of the items changed, so the next item is shown again. Work out the cost again.'
+const REQUEUED = 'The order of the text instances changed, so the next text instance is shown again. Work out the cost again.'
 /** Set when the items left show the item on screen isn't the queue's first. */
 let requeueWanted = false
 
@@ -827,7 +828,7 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
     reading = restReading
     read = await reading
   }
-  if (!read || !restTasks.value) throw new Error("Couldn't read the items still to label. Try again.")
+  if (!read || !restTasks.value) throw new Error("Couldn't read the text instances still to label. Try again.")
   // The item on screen is the queue's first, or the queue moved on (a rescore,
   // a reply arriving late, a Skip whose next item didn't load): the caller has
   // the view load the first, once its own message shows. Not for held-back
@@ -846,8 +847,8 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
   if (sample.length && !ids.length && open.length) {
     throw new Error(
       sample.length === 1
-        ? "The next item already has the AI's answer, so it won't label it again. Choose more items."
-        : `The next ${count(sample.length, 'item')} already have the AI's answer, so it won't label them again. Choose more items.`,
+        ? "The next text instance already has the AI's answer, so it won't label it again. Choose more text instances."
+        : `The next ${count(sample.length, 'text instance')} already have the AI's answer, so it won't label them again. Choose more text instances.`,
     )
   }
   return ids
@@ -932,10 +933,10 @@ async function startRest() {
         llm.clearEstimate()
         // A save or Skip meanwhile explains it: the view has moved on already.
         if (props.busy || movedDuringStart || props.currentTaskId !== onScreen) {
-          restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
+          restError.value = 'The text instances still to label changed since the cost was worked out. Work it out again.'
           return
         }
-        restError.value = err instanceof Error ? err.message : "Couldn't read the items still to label. Try again."
+        restError.value = err instanceof Error ? err.message : "Couldn't read the text instances still to label. Try again."
         if (requeueWanted) emit('requeue')
         return
       }
@@ -947,7 +948,7 @@ async function startRest() {
       // A save or Skip meanwhile moves the queue on, even when the read came first.
       if (props.busy || movedDuringStart || props.currentTaskId !== onScreen || !sameIds(now, sample.ids)) {
         llm.clearEstimate()
-        restError.value = 'The items still to label changed since the cost was worked out. Work it out again.'
+        restError.value = 'The text instances still to label changed since the cost was worked out. Work it out again.'
         return
       }
     }
@@ -1178,7 +1179,7 @@ watch([stepView, showing], async ([next, state]) => {
     <!-- Phones in Show it how: one line, the six-segment bar and Details. -->
     <div v-if="showing === 'ready' && collapsible" class="vmlb-guide-folded">
       <div class="vmlb-guide-folded-line">
-        <p v-if="step === 'try'">Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">Agreed {{ check?.agreed ?? 0 }} of {{ check?.checked ?? 0 }}</span><span v-if="progressNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
+        <p v-if="step === 'try'">Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">{{ check ? checkedCount(check) : 'Try it' }}</span><span v-if="progressNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
         <p v-else>Step {{ current + 1 }} of {{ GUIDE_STEPS.length }} · <span class="vmlb-num">{{ targets.total }} of {{ SHOW_TOTAL }} examples</span><span v-if="staleNote" class="vmlb-guide-folded-stale"> · may be out of date</span></p>
         <button
           ref="detailsToggle"
@@ -1301,10 +1302,15 @@ watch([stepView, showing], async ([next, state]) => {
             @save="saveDescriptions"
             @keep-going="keepGoing = true"
           />
-          <p v-else-if="step === 'try'" class="vmlb-guide-text">
-            Check the AI against your own labels. Accept its label when it matches yours, or pick your own. Each answer
-            counts toward the check.
-          </p>
+          <template v-else-if="step === 'try'">
+            <p class="vmlb-guide-text">
+              See whether the AI labels the way you would. For each text instance, accept the AI's label if you agree,
+              or pick your own.<template v-if="check && check.checked < check.min_sample"> Once {{ count(check.min_sample, 'text instance') }} {{ check.min_sample === 1 ? 'is' : 'are' }} checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.</template>
+            </p>
+            <p class="vmlb-guide-why">
+              Why: once you agree with the AI often enough, it can label the rest for you, and you only need to check its work.
+            </p>
+          </template>
           <GuideRestStep
             v-else-if="step === 'rest'"
             :status="status"
@@ -1411,6 +1417,7 @@ watch([stepView, showing], async ([next, state]) => {
 .vmlb-guide-step-title:focus-visible { outline: 2px solid var(--vmlb-accent); outline-offset: 2px; }
 .vmlb-guide-time { margin: var(--vmlb-space-2xs) 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
 .vmlb-guide-text { margin: 0; }
+.vmlb-guide-why { margin: var(--vmlb-space-xs) 0 0; color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
 .vmlb-guide-stale { margin: 0 0 var(--vmlb-space-sm); color: var(--vmlb-text-muted); font-size: var(--vmlb-font-size-sm); }
 .vmlb-guide-sentences-error, .vmlb-guide-provider-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vmlb-space-sm); margin-bottom: var(--vmlb-space-md); }
 .vmlb-guide-sentences-error p, .vmlb-guide-provider-changed p { display: flex; align-items: center; gap: var(--vmlb-space-xs); margin: 0; color: var(--vmlb-error); }
