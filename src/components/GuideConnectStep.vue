@@ -42,7 +42,8 @@ const outOfTokens = computed(() => props.budgetExhausted && props.status?.mode =
 const showKeyForm = computed(() => !props.hasAccess || outOfTokens.value || !!props.failure || ownKeyChosen.value)
 const destination = computed(() => props.status?.destination ?? '')
 
-// The own-key form. The key is read when sent and cleared straight after.
+// The own-key form. The key leaves the form once saved, when the provider
+// rejects it, or when the student switches to another provider or address.
 const providerId = ref(DEFAULT_LLM_PROVIDER)
 const provider = computed(() => llmProviderById(providerId.value))
 const customUrl = ref('')
@@ -64,12 +65,22 @@ const saving = ref(false)
 const busy = computed(() => checking.value || saving.value)
 const keyError = ref<string | null>(null)
 /** The refusal shown is about the model, not the key. Set only with the
- * refusal itself, so any other message clears it; choosing another model does too. */
+ * refusal itself, so any other message clears it; choosing another model
+ * clears the message too. */
 const modelRefused = ref(false)
+/** The model the provider refused, while its refusal is shown. */
+const refusedModel = ref<string | null>(null)
+/** The model is marked invalid only while it is still the one refused. */
+const modelInvalid = computed(() => modelRefused.value && model.value.trim() === refusedModel.value)
 /** Shows a message under the form, or clears it with null. */
 function showError(message: string | null, aboutModel = false) {
   keyError.value = message
   modelRefused.value = message !== null && aboutModel
+  refusedModel.value = modelRefused.value ? model.value.trim() : null
+}
+/** The student chose or typed another model: a message about the old one goes. */
+function onModelChange() {
+  if (modelRefused.value) showError(null)
 }
 /** The address the key in the field was sent to by Save. A provider that
  * refused something other than the key leaves the key in the field; it must
@@ -108,7 +119,7 @@ function refused(message: string, code: string | null): string {
     return `${who} doesn't list the model “${model.value.trim()}”. Choose one from its list or check the name.`
   }
   // The server's own words, e.g. a space or a stray character in the paste.
-  if (code === 'invalid_request') return `${message} Check it and paste it again.`
+  if (code === 'invalid_request') return `${message} Check it and correct it.`
   // `credential_unusable` from saving is also how the platform says it can't
   // store keys at all; only its base-URL refusals are about the address.
   if (code === 'base_url_refused' || (code === 'credential_unusable' && /base URL/i.test(message))) {
@@ -194,11 +205,13 @@ async function listModels() {
 }
 
 /** Offers the models listed, keeping the model chosen when it is one of them,
- * else the first. False, with the model a text field, when none can be offered. */
-function offerModels(listed: LlmModelOption[]): boolean {
+ * else the first, or none with `leaveUnchosen` (a model the provider refused is
+ * never swapped for one the student didn't choose). False, with the model a
+ * text field, when none can be offered. */
+function offerModels(listed: LlmModelOption[], leaveUnchosen = false): boolean {
   models.value = listed
   const offered = modelOptions.value
-  if (!offered.some((o) => o.id === model.value.trim())) model.value = offered[0]?.id ?? model.value
+  if (offered.length && !offered.some((o) => o.id === model.value.trim())) model.value = leaveUnchosen ? '' : offered[0].id
   if (offered.length) return true
   models.value = null
   return false
@@ -206,12 +219,19 @@ function offerModels(listed: LlmModelOption[]): boolean {
 
 /** After the provider refused the model, lists its models again with the
  * same key and address, since the list may have changed since it was read.
- * Any failure leaves the model a text field. */
+ * The refused model, when not listed, leaves no model chosen. Any failure
+ * leaves the model a text field. */
 async function relistModels(input: { base_url: string; api_key: string }) {
   if (!props.adapter.listLlmModels) return
   lastCheck = null
+  listNote.value = ''
   const check = await checkKey(input)
-  if (check.outcome !== 'ok' || !offerModels(check.models)) models.value = null
+  if (check.outcome !== 'ok') {
+    models.value = null
+    listNote.value = "Couldn't list this provider's models. Type the model's name."
+  } else if (!offerModels(check.models, true)) {
+    listNote.value = "This provider didn't list any models. Type the model's name."
+  }
 }
 
 /** Checks the key with the provider unless that already passed for this key,
@@ -251,8 +271,10 @@ async function onSaveKey() {
     keySavedFor = key.base_url
     const failed = await props.saveKey(key)
     if (failed) {
-      // Worded before the models are listed again, which may change the model chosen.
+      // Worded, and the refused model kept, before the models are listed
+      // again, which may leave no model chosen.
       const message = refused(failed.message, failed.code)
+      const refusedName = key.model
       // Only a key the provider rejects is pasted again; any other refusal,
       // a model it doesn't list above all, keeps the key in the field.
       if (failed.code === 'key_rejected') {
@@ -264,6 +286,7 @@ async function onSaveKey() {
         focus = modelInput
       }
       showError(message, failed.code === 'model_unknown')
+      if (failed.code === 'model_unknown') refusedModel.value = refusedName
     } else {
       forgetKey()
       keyVerified.value = verified
@@ -358,10 +381,11 @@ async function onAllow() {
         </div>
         <div class="vmlb-field">
           <label for="vmlb-guide-model">Model</label>
-          <select v-if="models" id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" @change="modelRefused = false">
+          <select v-if="models" id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelInvalid ? 'true' : undefined" @change="onModelChange">
+            <option v-if="!model" value="" disabled>Choose a model</option>
             <option v-for="o in modelOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
-          <input v-else id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" @input="modelRefused = false" />
+          <input v-else id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelInvalid ? 'true' : undefined" @input="onModelChange" />
           <p v-if="freeChosen" class="vmlb-guide-hint">{{ FREE_MODEL_HINT }}</p>
           <p v-if="listNote" class="vmlb-guide-hint">{{ listNote }}</p>
           <p v-else-if="!models && adapter.listLlmModels" class="vmlb-guide-hint">Paste your key to choose from this provider's models.</p>

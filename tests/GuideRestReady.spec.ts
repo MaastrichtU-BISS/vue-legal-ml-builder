@@ -486,8 +486,7 @@ describe('step 5, Do the rest: the running job', () => {
     await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
-    // Every item: no queue prefix for the server to check (BAIGLE #258).
-    // Every item: no queue prefix and no N.
+    // Every item: no queue prefix for the server to check, and no N (BAIGLE #258).
     expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28), undefined, undefined)
     expect(adapter.getLlmJob).toHaveBeenCalledWith('job-1')
     expect(guide(wrapper).text()).toContain('12 of 28 text instances done')

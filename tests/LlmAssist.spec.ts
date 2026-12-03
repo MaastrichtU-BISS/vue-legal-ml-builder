@@ -211,6 +211,24 @@ describe('LLM assistance: status and own key', () => {
     wrapper.unmount()
   })
 
+  it('clears a key kept after a refusal when the Base URL changes, so it is never sent to another provider (BAIGLE #263)', async () => {
+    const wrapper = await saveRefused('The provider doesn\'t offer a model called "gpt-x". Choose one from its list.', 'model_unknown')
+    const keyField = () => wrapper.find('input[name="api_key"]').element as HTMLInputElement
+
+    // The same address again keeps it.
+    await wrapper.find('input[name="base_url"]').setValue('https://api.example.com/v1')
+    expect(keyField().value).toBe('sk-secret')
+
+    await wrapper.find('input[name="base_url"]').setValue('https://other.example.net/v1')
+    expect(keyField().value).toBe('')
+
+    // A key typed for the new address stays.
+    await wrapper.find('input[name="api_key"]').setValue('sk-other')
+    await wrapper.find('input[name="base_url"]').setValue('https://third.example.org/v1')
+    expect(keyField().value).toBe('sk-other')
+    wrapper.unmount()
+  })
+
   it('deletes the own key', async () => {
     const status = llmStatus({ mode: 'byok', destination: 'api.example.com', remaining_tokens: null, key: { base_url: 'https://api.example.com/v1', model: 'gpt-x' } })
     const getLlmStatus = vi.fn().mockResolvedValueOnce(status).mockResolvedValue(llmStatus())

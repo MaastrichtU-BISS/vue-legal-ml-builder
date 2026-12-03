@@ -104,9 +104,14 @@ async function batchIds(): Promise<Id[]> {
     .map((task) => task.id)
 }
 
+/** The base URL the key in the form was sent to by Save. A kept key must not
+ * then go to another address the user switches to (BAIGLE #263). */
+let keySentTo: string | null = null
+
 /** The key is read from the form when sent. It leaves the form once saved,
- * or when the provider rejects it; any other refusal keeps it, so a model the
- * provider doesn't list is fixed without pasting the key again. */
+ * when the provider rejects it, or when the Base URL changes after a Save;
+ * any other refusal keeps it, so a model the provider doesn't list is fixed
+ * without pasting the key again. */
 async function onSaveKey(event: Event) {
   const form = event.target as HTMLFormElement
   const fields = new FormData(form)
@@ -115,10 +120,21 @@ async function onSaveKey(event: Event) {
     model: String(fields.get('model') ?? '').trim(),
     api_key: String(fields.get('api_key') ?? '').trim(),
   }
+  keySentTo = key.base_url
   await saveKey(props.datasetId, key)
+  if (!error.value || errorCode.value === 'key_rejected') keySentTo = null
   if (!error.value) form.reset()
   else if (errorCode.value === 'key_rejected') (form.elements.namedItem('api_key') as HTMLInputElement).value = ''
   else if (errorCode.value === 'model_unknown') (form.elements.namedItem('model') as HTMLInputElement).focus()
+}
+
+/** A key Save sent to one base URL is pasted again for another, never sent on. */
+function onBaseUrlInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (keySentTo === null || input.value.trim() === keySentTo) return
+  const keyField = input.form?.elements.namedItem('api_key') as HTMLInputElement | null
+  if (keyField) keyField.value = ''
+  keySentTo = null
 }
 
 /** Label sentences named in the guide wait in browser storage until the
@@ -311,7 +327,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           <p class="vmlb-muted">Any OpenAI-compatible service works. The key is stored encrypted and never shown again.</p>
           <div class="vmlb-field">
             <label for="vmlb-llm-base-url">Base URL</label>
-            <input id="vmlb-llm-base-url" name="base_url" type="url" required placeholder="https://api.example.com/v1" />
+            <input id="vmlb-llm-base-url" name="base_url" type="url" required placeholder="https://api.example.com/v1" @input="onBaseUrlInput" />
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-model">Model</label>
@@ -319,7 +335,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-api-key">API key</label>
-            <input id="vmlb-llm-api-key" name="api_key" type="password" required autocomplete="off" />
+            <input id="vmlb-llm-api-key" name="api_key" type="password" required autocomplete="off" @input="keySentTo = null" />
           </div>
           <button class="vmlb-btn-secondary" type="submit" :disabled="isBusy">Save key</button>
         </form>

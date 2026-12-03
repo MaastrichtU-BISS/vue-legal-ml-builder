@@ -922,9 +922,54 @@ describe('step 2, Connect AI: the key', () => {
 
     expect(listLlmModels).toHaveBeenLastCalledWith({ base_url: 'https://openrouter.ai/api/v1', api_key: 'sk-test' })
     const select = guide(wrapper).find('select#vmlb-guide-model')
-    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['anthropic/claude-haiku-6'])
+    // The refused model isn't listed: none is chosen for the student.
+    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['', 'anthropic/claude-haiku-6'])
+    expect(select.find('option[value=""]').text()).toBe('Choose a model')
+    expect(select.find('option[value=""]').attributes('disabled')).toBeDefined()
+    expect((select.element as HTMLSelectElement).value).toBe('')
+    expect(select.attributes('aria-invalid')).toBeUndefined()
     expect(document.activeElement).toBe(select.element)
     expect(alerts(wrapper)).toEqual(['OpenRouter doesn\'t list the model “anthropic/claude-haiku-5.5”. Choose one from its list or check the name.'])
+
+    // A second Save sends no model the student didn't choose.
+    await submitKey(wrapper)
+    expect(saveLlmKey).toHaveBeenCalledTimes(1)
+    expect(alerts(wrapper)).toEqual(['Fill in the provider, the model and your key.'])
+
+    await select.setValue('anthropic/claude-haiku-6')
+    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['anthropic/claude-haiku-6'])
+    wrapper.unmount()
+  })
+
+  it('keeps the refused model marked invalid when the provider still lists it (BAIGLE #263)', async () => {
+    const listLlmModels = vi.fn().mockResolvedValue({ models: [{ id: 'anthropic/claude-haiku-5.5' }, { id: 'openai/gpt-5-mini' }] })
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await (await typeKey(wrapper)).trigger('change')
+    await flushPromises()
+    await submitKey(wrapper)
+
+    const select = guide(wrapper).find('select#vmlb-guide-model')
+    expect((select.element as HTMLSelectElement).value).toBe('anthropic/claude-haiku-5.5')
+    expect(select.attributes('aria-invalid')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it("says the models couldn't be listed when listing them again after a refused model fails (BAIGLE #263)", async () => {
+    const listLlmModels = vi.fn()
+      .mockResolvedValueOnce({ models: [{ id: 'anthropic/claude-haiku-5.5' }] })
+      .mockRejectedValue(refusal('The provider could not be reached.', 'provider_unreachable'))
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await (await typeKey(wrapper)).trigger('change')
+    await flushPromises()
+    await submitKey(wrapper)
+
+    const model = guide(wrapper).find('input#vmlb-guide-model')
+    expect((model.element as HTMLInputElement).value).toBe('anthropic/claude-haiku-5.5')
+    expect(model.attributes('aria-invalid')).toBe('true')
+    expect(guide(wrapper).text()).toContain("Couldn't list this provider's models. Type the model's name.")
+    expect(guide(wrapper).text()).not.toContain("Paste your key to choose from this provider's models.")
     wrapper.unmount()
   })
 
@@ -938,6 +983,9 @@ describe('step 2, Connect AI: the key', () => {
 
     await model().setValue('')
     expect(model().attributes('aria-invalid')).toBeUndefined()
+    // The message about the model goes with it, and the key isn't marked instead.
+    expect(alerts(wrapper)).toEqual([])
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
 
     await submitKey(wrapper)
     expect(alerts(wrapper)).toEqual(['Fill in the provider, the model and your key.'])
@@ -1255,7 +1303,7 @@ describe('step 2, Connect AI: the key', () => {
     await submitKey(wrapper)
 
     expect(saveLlmKey).not.toHaveBeenCalled()
-    expect(alerts(wrapper).join(' ')).toContain("The API key has characters an API key can't contain. Check it and paste it again.")
+    expect(alerts(wrapper).join(' ')).toContain("The API key has characters an API key can't contain. Check it and correct it.")
     // Kept, so a stray character is fixed in place (BAIGLE #263).
     expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
     expect(document.activeElement).toBe(guide(wrapper).find('input[type="password"]').element)

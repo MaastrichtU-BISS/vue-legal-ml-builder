@@ -42,7 +42,7 @@ tagged `vX.Y.Z`.
   the 19 more the check needs, so label the rest one at a time."; with none
   left, "No text instances are left to check, so the check can't finish." A
   Skip reads the counts and the check again.
-- **Decision Tree's card says what it is** (BAIGLE #271): a short chain of
+- **Decision Tree's card says what it is** (BAIGLE #271): a chain of
   yes-or-no questions about the words, with an example and "Simple to explain
   how this kind of Model works" in place of claims to show its reasoning.
 
@@ -65,11 +65,13 @@ tagged `vX.Y.Z`.
 
 - **A key is kept after any refusal but a rejected key** (BAIGLE #263). In
   Connect AI and the LLM panel the key leaves the form once saved or when the
-  provider rejects it. A model the provider doesn't list keeps the key, lists
-  the provider's models again and puts focus on the model, marked invalid; a
-  refused address or a key with a stray character keeps it too, with focus on
-  the field to fix. A key Save sent to one provider is cleared, not sent on,
-  when the student switches provider or address.
+  provider rejects it. A model the provider doesn't list keeps the key and
+  puts focus on the model, marked invalid; Connect AI lists the provider's
+  models again and, when the refused model isn't among them, leaves the model
+  to choose rather than picking one. A refused address or a key with a stray
+  character keeps the key too, with focus on the field to fix. A key Save sent
+  to one address is cleared, not sent on, when the student switches provider
+  or address in Connect AI, or changes the Base URL in the LLM panel.
 - **Only the newest progress read is shown** (BAIGLE #267). Two quick answers
   in Try it refresh twice; a reply that lands late no longer replaces a newer
   one in the counter or the live region.
