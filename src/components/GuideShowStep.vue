@@ -22,7 +22,7 @@ const capped = computed(() => props.targets.labels.filter((l) => l.capped && l.c
  * left are the difference; which label those items will get isn't known. */
 function cappedLine(l: { label: string; count: number; target: number }): string {
   const left = l.target - l.count
-  const items = left === 1 ? '1 item is' : `${left} items are`
+  const items = left === 1 ? '1 text instance is' : `${left} text instances are`
   return `Only ${items} left to label, so ${l.label} can reach at most ${l.target}. That's enough to continue.`
 }
 </script>
@@ -33,11 +33,11 @@ function cappedLine(l: { label: string; count: number; target: number }): string
       Connected. Before it suggests anything, show it {{ SHOW_TOTAL }} examples so it learns what you mean. About 5 minutes.
     </p>
     <p v-if="holdout" class="vmlb-guide-holdout">
-      This item is kept aside to test your model later. You label these yourself; the AI never sees them. It doesn't
+      This text instance is kept aside to test your model later. You label these yourself; the AI never sees them. It doesn't
       count toward the {{ SHOW_TOTAL }}.
     </p>
     <p v-else class="vmlb-guide-text">
-      Label a few items yourself first. The AI learns what you mean from these: at least {{ SHOW_PER_LABEL }} of each label,
+      Label a few text instances yourself first. The AI learns what you mean from these: at least {{ SHOW_PER_LABEL }} of each label,
       {{ SHOW_TOTAL }} in total.
     </p>
 

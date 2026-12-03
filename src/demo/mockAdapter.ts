@@ -169,7 +169,7 @@ export function createMockAdapter(): MLAdapter {
       const ds = datasets.find((d) => d.id === id)
       if (!ds) throw new Error('Dataset not found')
       if (!['classification', 'document_classification', 'judgment_prediction'].includes(ds.task_type)) {
-        throw new Error('Labels can only be set for a task with one label per item.')
+        throw new Error('Labels can only be set for a task with one label per text instance.')
       }
       const names = labels.map((label) => label.trim())
       if (names.some((name) => !name)) throw new Error("Label names can't be empty.")
@@ -181,7 +181,7 @@ export function createMockAdapter(): MLAdapter {
         tasksOf(id).filter((t) => t.status === 'annotated' && t.annotation_label).map((t) => String(t.annotation_label)),
       )
       const missing = [...used].find((label) => !names.includes(label))
-      if (missing) throw new Error(`'${missing}' is already used on an item, so it can't be renamed or removed.`)
+      if (missing) throw new Error(`'${missing}' is already used on a text instance, so it can't be renamed or removed.`)
       ds.labels = names
       ds.updated_at = new Date().toISOString()
       return delay(withProgress(ds))
@@ -373,7 +373,7 @@ export function createMockAdapter(): MLAdapter {
     async getAnnotationAssignment(taskId) {
       const task = taskOf(taskId)
       const opened: AnnotationAssignment = {
-        document: { name: `Lease clauses, item ${task.item_index + 1}`, full_text: task.text },
+        document: { name: `Lease clauses, text instance ${task.item_index + 1}`, full_text: task.text },
         assignment: {
           id: taskId, annotator: 'demo', order: task.item_index + 1, status: task.status === 'annotated' ? 'done' : 'pending', confidence: 0,
           annotations: [],
@@ -390,7 +390,7 @@ export function createMockAdapter(): MLAdapter {
     },
     async saveAnnotationAssignment(taskId, assignment) {
       const value = assignment.document_annotations[0]?.label
-      if (!value) throw new Error('Choose a label for this item.')
+      if (!value) throw new Error('Choose a label for this text instance.')
       return delay(label(taskOf(taskId), value, 'human'))
     },
 

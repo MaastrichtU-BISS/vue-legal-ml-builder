@@ -145,7 +145,7 @@ async function onAllowDestination(destination: string) {
     <template v-if="state && !state.active && settings && canStart">
       <h2 class="vmlb-al-title">Let the Model choose what to label next</h2>
       <p class="vmlb-muted">
-        Label a first batch in random order. After that, retrain when you are ready and the items that help most come
+        Label a first batch in random order. After that, retrain when you are ready and the text instances that help most come
         first.
       </p>
       <details class="vmlb-al-advanced">
@@ -171,12 +171,12 @@ async function onAllowDestination(destination: string) {
         </fieldset>
         <fieldset>
           <legend class="vmlb-label">Checking the Model</legend>
-          <label><input v-model="holdoutOn" type="checkbox" /> Hold back items to check the Model</label>
+          <label><input v-model="holdoutOn" type="checkbox" /> Hold back text instances to check the Model</label>
           <label v-if="holdoutOn">
             Share held back
             <input v-model.number="holdoutPercent" type="number" min="1" :max="settings.max_holdout_percent" /> %
           </label>
-          <p v-else class="vmlb-muted">Without held-back items, the Model reads "Not independently verified".</p>
+          <p v-else class="vmlb-muted">Without held-back text instances, the Model reads "Not independently verified".</p>
         </fieldset>
         <fieldset>
           <legend class="vmlb-label">Pace</legend>
@@ -189,7 +189,7 @@ async function onAllowDestination(destination: string) {
       </details>
       <div v-if="seedEstimate" class="vmlb-al-prompt" role="status">
         <span>
-          The LLM labels {{ count(seedEstimate.tasks, 'item') }} to choose a first batch with every label in it. About
+          The LLM labels {{ count(seedEstimate.tasks, 'text instance') }} to choose a first batch with every label in it. About
           {{ tokens(seedEstimate.estimated_tokens) }} tokens, sent to {{ seedEstimate.destination }}.
           <template v-if="!seedEstimate.within_budget">
             That is more than you have left this month. Add your own API key under LLM suggestions to go ahead.
@@ -263,12 +263,12 @@ async function onAllowDestination(destination: string) {
       <div class="vmlb-al-holdout">
         <span v-if="verification" class="vmlb-badge" :class="{ 'vmlb-al-unverified': activeLoop.holdout.verification !== 'holdout' }">{{ verification }}</span>
         <span v-if="activeLoop.holdout.size" class="vmlb-muted">
-          {{ activeLoop.holdout.labelled }} of {{ count(activeLoop.holdout.size, 'held-back item') }} labelled
+          {{ activeLoop.holdout.labelled }} of {{ count(activeLoop.holdout.size, 'held-back text instance') }} labelled
         </span>
-        <span v-else class="vmlb-muted">No items are held back.</span>
+        <span v-else class="vmlb-muted">No text instances are held back.</span>
         <span v-if="holdoutClasses" class="vmlb-muted">{{ holdoutClasses }}</span>
         <button v-if="holdoutToLabel && !labellingHoldout" class="vmlb-btn-tertiary" @click="emit('label-holdout')">
-          Label held-back items
+          Label held-back text instances
         </button>
         <button v-if="canCheck" class="vmlb-btn-secondary" :disabled="isBusy" @click="verify(datasetId)">Check the score</button>
       </div>

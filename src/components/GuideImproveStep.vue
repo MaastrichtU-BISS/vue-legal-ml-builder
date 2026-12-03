@@ -52,14 +52,14 @@ function save() {
 <template>
   <div class="vmlb-guide-improve">
     <p class="vmlb-guide-text">
-      The AI agreed with you on {{ agreement.agreed }} of {{ agreement.checked }}
-      ({{ percent(agreement.rate ?? 0) }}). It needs {{ percent(agreement.threshold) }} before it can label the rest.
+      You agreed with the AI on {{ agreement.agreed }} of {{ agreement.checked }}
+      ({{ percent(agreement.rate ?? 0) }}). You need to agree with it {{ percent(agreement.threshold) }} of the time before it can label the rest.
       Clearer descriptions of your labels usually help.
     </p>
 
     <h4 class="vmlb-guide-subtitle">Where you disagreed</h4>
-    <p v-if="disagreementsFailed" class="vmlb-guide-text vmlb-guide-muted">Couldn't load the items you disagreed on.</p>
-    <p v-else-if="disagreements === null" class="vmlb-guide-text vmlb-guide-muted" role="status">Loading the items you disagreed on…</p>
+    <p v-if="disagreementsFailed" class="vmlb-guide-text vmlb-guide-muted">Couldn't load the text instances you disagreed on.</p>
+    <p v-else-if="disagreements === null" class="vmlb-guide-text vmlb-guide-muted" role="status">Loading the text instances you disagreed on…</p>
     <p v-else-if="!disagreements.length" class="vmlb-guide-text vmlb-guide-muted">No disagreements to show.</p>
     <ul v-else class="vmlb-guide-disagreements">
       <li v-for="d in disagreements" :key="d.id">
@@ -90,7 +90,7 @@ function save() {
           {{ saving ? 'Saving…' : 'Save descriptions' }}
         </button>
         <button type="button" class="vmlb-btn-secondary vmlb-guide-target" :disabled="saving" @click="emit('keep-going')">
-          Keep going one item at a time
+          Keep going one text instance at a time
         </button>
       </div>
     </form>

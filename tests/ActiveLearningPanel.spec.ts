@@ -284,14 +284,14 @@ describe('the holdout', () => {
     )
 
     expect(wrapper.text()).toContain('Not independently verified')
-    expect(wrapper.text()).toContain('No items are held back.')
+    expect(wrapper.text()).toContain('No text instances are held back.')
     expect(button(wrapper, 'Check the score')).toBeUndefined()
   })
 
   it('labels held-back items only when asked, then returns to the queue', async () => {
     const { adapter, wrapper } = await mounted(loopState())
 
-    await button(wrapper, 'Label held-back items')!.trigger('click')
+    await button(wrapper, 'Label held-back text instances')!.trigger('click')
     await flushPromises()
 
     expect(adapter.getNextAnnotationTask).toHaveBeenLastCalledWith('p1', 'ds-1', { holdout: true })
@@ -354,7 +354,7 @@ describe('an LLM-suggested first batch', () => {
     await chooseLlmSeed(wrapper)
 
     expect(adapter.estimateActiveLearningSeed).toHaveBeenCalledWith('ds-1', { batch_size: 20, holdout_percent: 20 })
-    expect(wrapper.text()).toContain('60 items')
+    expect(wrapper.text()).toContain('60 text instances')
     expect(wrapper.text()).toContain('OpenRouter')
     expect(adapter.startActiveLearning).not.toHaveBeenCalled()
 

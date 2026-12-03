@@ -154,7 +154,7 @@ function onProposalRejected(event: { proposal: Proposal }) {
     await props.adapter.rejectLlmSuggestion!(s.id)
     answered.value = { ...answered.value, [s.id]: 'rejected' }
     emit('saved')
-  }, 'Rejected. Label that item yourself later.')
+  }, 'Rejected. Label that text instance yourself later.')
 }
 
 /** Saves only a real change; throwing keeps the work in the kit, which says why. */
@@ -227,7 +227,7 @@ const labelset = computed(() => kitLabelset([...new Set([...(opened.value?.label
 
     <div v-if="error" class="vmlb-alert-error" role="alert">{{ error }}</div>
     <p v-else-if="!loading && !task && checking" class="vmlb-muted">The AI has no labels waiting to check.</p>
-    <p v-else-if="!loading && !task" class="vmlb-muted">No labelled items{{ filter ? ` with ${filter}` : '' }}.</p>
+    <p v-else-if="!loading && !task" class="vmlb-muted">No labelled text instances{{ filter ? ` with ${filter}` : '' }}.</p>
 
     <template v-if="task && opened">
       <p class="vmlb-review-source">

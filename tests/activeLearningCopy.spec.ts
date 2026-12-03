@@ -114,7 +114,7 @@ describe('verificationText', () => {
   })
   it('names what the score was checked on', () => {
     const holdout = { percent: 20, size: 10, labelled: 10, label_counts: {}, needed: 10, verification: 'holdout' as const }
-    expect(verificationText(state({ holdout }))).toBe('Checked on 10 held-back items')
+    expect(verificationText(state({ holdout }))).toBe('Checked on 10 held-back text instances')
   })
 })
 

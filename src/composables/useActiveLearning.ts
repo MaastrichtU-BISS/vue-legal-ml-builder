@@ -138,7 +138,7 @@ export function useActiveLearning(adapter: MLAdapter, pollIntervalMs = 3000, onR
     return run(mine, async () => {
       const next = await adapter.setActiveLearningStrategy!(datasetId, strategy)
       if (mine === session) state.value = next
-    }, 'Failed to change how items are chosen')
+    }, 'Failed to change how text instances are chosen')
   }
 
   function correctLabel(datasetId: Id, from: string, to: string) {

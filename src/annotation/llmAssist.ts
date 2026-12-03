@@ -46,9 +46,9 @@ export function waitingSuggestion(
 
 /** What one round of suggesting produced, in counts. */
 export function batchSummary({ created, skipped, invalid }: { created: number; skipped: number; invalid: number }): string {
-  if (!created && !skipped && !invalid) return 'There were no pending items to suggest labels for.'
+  if (!created && !skipped && !invalid) return 'There were no pending text instances to suggest labels for.'
   const parts = [`${count(created, 'suggestion')} ready.`]
-  if (skipped) parts.push(`${count(skipped, 'item already had one', 'items already had one')}.`)
+  if (skipped) parts.push(`${count(skipped, 'text instance already had one', 'text instances already had one')}.`)
   if (invalid) {
     parts.push(
       `${count(invalid, 'answer was', 'answers were')} discarded because ${invalid === 1 ? 'it' : 'they'} did not give one of your labels.`,
@@ -100,7 +100,7 @@ export function providerLimitWarning(
   if (!estimate.over_provider_limit) return ''
   const limit = typeof estimate.provider_daily_limit === 'number' ? estimate.provider_daily_limit : null
   const left = typeof estimate.provider_daily_remaining === 'number' ? estimate.provider_daily_remaining : null
-  const batch = `this batch has ${count(estimate.tasks, 'item')}`
+  const batch = `this batch has ${count(estimate.tasks, 'text instance')}`
   const end = "The job will stop when they run out; what's done is kept."
   if (estimate.provider_allowance_shared) {
     // The platform's shared key: everyone using it draws on the one allowance.

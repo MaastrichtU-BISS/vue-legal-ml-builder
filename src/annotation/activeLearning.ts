@@ -3,10 +3,10 @@ import { count } from './annotationState'
 
 /** What a user reads for each query strategy, under Advanced. */
 export const STRATEGY_COPY: Record<string, { label: string; description: string }> = {
-  prediction_entropy: { label: 'Hardest cases first', description: 'Items the Model is most unsure about.' },
-  least_confidence: { label: 'Weakest guesses first', description: 'Items where the best guess is least certain.' },
-  breaking_ties: { label: 'Closest calls first', description: 'Items where the top two labels are nearly level.' },
-  embedding_kmeans: { label: 'Widest variety first', description: 'Items spread across different kinds of text.' },
+  prediction_entropy: { label: 'Hardest cases first', description: 'Text instances the Model is most unsure about.' },
+  least_confidence: { label: 'Weakest guesses first', description: 'Text instances where the best guess is least certain.' },
+  breaking_ties: { label: 'Closest calls first', description: 'Text instances where the top two labels are nearly level.' },
+  embedding_kmeans: { label: 'Widest variety first', description: 'Text instances spread across different kinds of text.' },
   random: { label: 'Random order', description: 'No ranking. Useful as a comparison.' },
 }
 
@@ -55,7 +55,7 @@ export function holdoutClassText(state: ActiveLearningState): string {
 }
 
 export function verificationText(state: ActiveLearningState): string {
-  if (state.holdout.verification === 'holdout') return `Checked on ${count(state.holdout.labelled, 'held-back item')}`
+  if (state.holdout.verification === 'holdout') return `Checked on ${count(state.holdout.labelled, 'held-back text instance')}`
   if (state.holdout.verification === 'not_independently_verified') return 'Not independently verified'
   return ''
 }

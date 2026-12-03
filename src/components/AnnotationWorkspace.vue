@@ -27,6 +27,7 @@ import { taskTypeLabel } from './modelCatalogData'
 import ActiveLearningPanel from './ActiveLearningPanel.vue'
 import LlmAssistPanel from './LlmAssistPanel.vue'
 import LabellingGuide from './LabellingGuide.vue'
+import LabellingTips from './LabellingTips.vue'
 import LabelReview from './LabelReview.vue'
 import Icon from './shared/Icon.vue'
 
@@ -275,7 +276,7 @@ async function openItem(item: AnnotationTask | null) {
     const result = await adapter.value!.getAnnotationAssignment(item.id)
     if (task.value?.id === item.id) opened.value = result
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to open this item'
+    error.value = err instanceof Error ? err.message : 'Failed to open this text instance'
   }
 }
 
@@ -304,7 +305,7 @@ watch(suggestions, (list) => {
 /** The kit's Save. Throwing keeps the item and the work in the kit, which shows why. */
 async function onKitSave(assignment: Assignment) {
   const tags = assignment.document_annotations
-  if (controls.value !== 'entities' && !tags.length) throw new Error('Choose a label for this item.')
+  if (controls.value !== 'entities' && !tags.length) throw new Error('Choose a label for this text instance.')
   // A new answer: an earlier one's lost reply no longer decides the item.
   unsure.value = null
   // A label chosen over a waiting suggestion confirms or corrects it, so the agreement counts it.
@@ -383,7 +384,7 @@ async function onRejectSuggestion() {
 }
 
 async function onSkip() {
-  if (await skip(props.projectId, props.datasetId)) notice.value = 'Item skipped'
+  if (await skip(props.projectId, props.datasetId)) notice.value = 'Text instance skipped'
 }
 
 async function onReviewSkipped() {
@@ -422,6 +423,9 @@ async function onLabelHoldout() {
         <div class="vmlb-progress-fill" :style="{ transform: `scaleX(${(rowCount ? share.percentage : stats.percentage) / 100})` }" />
       </div>
     </div>
+
+    <!-- How much to label and how to label well: open on a first visit. -->
+    <LabellingTips v-if="controls" />
 
     <!-- The guide is the one next action while it shows; ordering by the Model
          stays in the hidden-guide (expert) view. -->
@@ -510,7 +514,7 @@ async function onLabelHoldout() {
 
     <template v-else-if="task">
       <div v-if="holdout" class="vmlb-annotate-holdout">
-        <span>You are labelling held-back items. They check the Model and are never trained on.</span>
+        <span>You are labelling held-back text instances. They check the Model and are never trained on.</span>
         <button class="vmlb-btn-tertiary" @click="setHoldout(false, projectId, datasetId)">Back to the queue</button>
       </div>
 
@@ -546,7 +550,7 @@ async function onLabelHoldout() {
           @proposal-rejected="onRejectSuggestion"
         >
           <template #header-actions>
-            <button v-if="!holdout" class="vmlb-btn-secondary vmlb-skip" :disabled="isSubmitting" title="Skip this item (S key)" @click="onSkip">
+            <button v-if="!holdout" class="vmlb-btn-secondary vmlb-skip" :disabled="isSubmitting" title="Skip this text instance (S key)" @click="onSkip">
               Skip
             </button>
           </template>
@@ -573,28 +577,28 @@ async function onLabelHoldout() {
 
     <!-- Before the empty states: their counts are from before the failed load. -->
     <div v-else-if="loadFailed" class="vmlb-empty">
-      <p>The next item didn't load.</p>
+      <p>The next text instance didn't load.</p>
       <button class="vmlb-btn-primary" @click="reload">Try again</button>
       <button v-if="holdout" class="vmlb-btn-tertiary" @click="setHoldout(false, projectId, datasetId)">Back to the queue</button>
     </div>
     <div v-else-if="screenState === ANNOTATION_STATE.FINISHED" class="vmlb-empty">
       <Icon name="check" size="2rem" class="vmlb-empty-icon" />
-      <p class="vmlb-empty-title">Every item has a label</p>
-      <p>{{ annotated }} of {{ count(total, 'item') }} are labelled. Review labels to change any of them.</p>
+      <p class="vmlb-empty-title">Every text instance has a label</p>
+      <p>{{ annotated }} of {{ count(total, 'text instance') }} are labelled. Review labels to change any of them.</p>
       <a v-if="backHref" :href="backHref" class="vmlb-btn-primary">Back to Project</a>
     </div>
 
     <div v-else-if="screenState === ANNOTATION_STATE.SKIPPED_REMAINING" class="vmlb-empty">
-      <p class="vmlb-empty-title">{{ count(skippedCount, 'skipped item') }} left</p>
-      <p>You annotated {{ annotated }} of {{ count(total, 'item') }}. Skipped items do not count as labelled.</p>
-      <button v-if="adapter?.listAnnotationTasks" class="vmlb-btn-primary" @click="onReviewSkipped">Review skipped items</button>
+      <p class="vmlb-empty-title">{{ count(skippedCount, 'skipped text instance') }} left</p>
+      <p>You annotated {{ annotated }} of {{ count(total, 'text instance') }}. Skipped text instances do not count as labelled.</p>
+      <button v-if="adapter?.listAnnotationTasks" class="vmlb-btn-primary" @click="onReviewSkipped">Review skipped text instances</button>
       <a v-if="backHref" :href="backHref" class="vmlb-btn-secondary">Back to Project</a>
     </div>
 
     <div v-else-if="screenState === ANNOTATION_STATE.HOLDOUT_REMAINING" class="vmlb-empty">
-      <p class="vmlb-empty-title">{{ count(holdoutRemaining, 'held-back item') }} left</p>
-      <p>The queue is finished. Held-back items check the Model and are labelled only if you choose to.</p>
-      <button class="vmlb-btn-primary" @click="onLabelHoldout">Label held-back items</button>
+      <p class="vmlb-empty-title">{{ count(holdoutRemaining, 'held-back text instance') }} left</p>
+      <p>The queue is finished. Held-back text instances check the Model and are labelled only if you choose to.</p>
+      <button class="vmlb-btn-primary" @click="onLabelHoldout">Label held-back text instances</button>
       <a v-if="backHref" :href="backHref" class="vmlb-btn-secondary">Back to Project</a>
     </div>
 

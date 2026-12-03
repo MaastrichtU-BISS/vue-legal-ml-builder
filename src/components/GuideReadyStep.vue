@@ -34,7 +34,7 @@ const blockedReason = computed(() => {
       </li>
     </ul>
     <p v-if="left" class="vmlb-guide-text vmlb-num">
-      {{ count(left, 'item') }} {{ left === 1 ? 'is' : 'are' }} still unlabelled. You can train now, or label {{ left === 1 ? 'it' : 'them' }} later.
+      {{ count(left, 'text instance') }} {{ left === 1 ? 'is' : 'are' }} still unlabelled. You can train now, or label {{ left === 1 ? 'it' : 'them' }} later.
     </p>
 
     <p v-for="l in summary.few" :key="l.label" class="vmlb-guide-warning">
