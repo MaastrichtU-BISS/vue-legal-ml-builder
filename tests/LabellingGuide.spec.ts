@@ -848,10 +848,70 @@ describe('step 2, Connect AI: the key', () => {
     const busy = wrapper.findAll('button').find((b) => b.text() === 'Checking your key…')
     expect(busy?.attributes('disabled')).toBeDefined()
     expect(saveLlmKey).toHaveBeenCalledWith({ base_url: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-haiku-5.5', api_key: 'sk-test' })
-    // The key leaves the form once sent.
-    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    // The key leaves the form once saved, not while it is sent (BAIGLE #263).
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
     finish({ base_url: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-haiku-5.5' })
     await flushPromises()
+    expect(saveLlmKey).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('keeps the key and puts focus on the model when the provider lists no such model (BAIGLE #263)', async () => {
+    // legal-ml-core's PUT /llm/key: model_unknown (BAIGLE #240). The models
+    // weren't listed, so the model is a text field.
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), saveLlmKey } })
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+
+    expect(alerts(wrapper)).toEqual(['OpenRouter doesn\'t list the model “anthropic/claude-haiku-5.5”. Choose one from its list or check the name.'])
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+    const model = guide(wrapper).find('#vmlb-guide-model')
+    expect(document.activeElement).toBe(model.element)
+    expect(model.attributes('aria-invalid')).toBe('true')
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
+
+    // Fixed without pasting the key again.
+    saveLlmKey.mockResolvedValue({ base_url: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5-mini' })
+    await model.setValue('openai/gpt-5-mini')
+    await submitKey(wrapper)
+    expect(saveLlmKey).toHaveBeenLastCalledWith({ base_url: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5-mini', api_key: 'sk-test' })
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('focuses the listed models when the provider lists no such model (BAIGLE #263)', async () => {
+    const listLlmModels = vi.fn().mockResolvedValue({ models: [{ id: 'anthropic/claude-haiku-5.5' }] })
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider doesn\'t offer a model called "anthropic/claude-haiku-5.5". Choose one from its list.', 'model_unknown'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), listLlmModels, saveLlmKey } })
+    await (await typeKey(wrapper)).trigger('change')
+    await flushPromises()
+    await submitKey(wrapper)
+
+    expect(document.activeElement).toBe(guide(wrapper).find('select#vmlb-guide-model').element)
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
+    wrapper.unmount()
+  })
+
+  it('clears the key when saving finds the provider rejects it (BAIGLE #263)', async () => {
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('The provider rejected this API key.', 'key_rejected'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), saveLlmKey } })
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+
+    expect(alerts(wrapper)).toEqual(['That key was refused by OpenRouter. Check it and paste it again.'])
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    expect(document.activeElement).toBe(guide(wrapper).find('input[type="password"]').element)
+    wrapper.unmount()
+  })
+
+  it('keeps the key when saving fails for another reason (BAIGLE #263)', async () => {
+    const saveLlmKey = vi.fn().mockRejectedValue(refusal('Storing API keys is not configured on this platform.', 'credential_unusable'))
+    const { wrapper } = await mounted({ labels: ['Civil', 'Criminal'], overrides: { getLlmStatus: vi.fn().mockResolvedValue(noShared()), saveLlmKey } })
+    await typeKey(wrapper)
+    await submitKey(wrapper)
+
+    expect((guide(wrapper).find('input[type="password"]').element as HTMLInputElement).value).toBe('sk-test')
     wrapper.unmount()
   })
 

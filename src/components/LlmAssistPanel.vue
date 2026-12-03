@@ -29,7 +29,7 @@ const emit = defineEmits<{
 }>()
 
 const {
-  status, suggestions, agreement, prompt, promptError, error, notice, isBusy, budgetExhausted, hasAccess, ready,
+  status, suggestions, agreement, prompt, promptError, error, errorCode, notice, isBusy, budgetExhausted, hasAccess, ready,
   estimate, job,
   refresh, refreshProgress, saveKey, deleteKey, acknowledge, suggest, bulkAccept, loadPrompt, savePrompt,
   estimateJob, clearEstimate, startJob,
@@ -104,19 +104,21 @@ async function batchIds(): Promise<Id[]> {
     .map((task) => task.id)
 }
 
-/** The key is read from the form when sent and cleared from it straight after. */
+/** The key is read from the form when sent. It leaves the form once saved,
+ * or when the provider rejects it; any other refusal keeps it, so a model the
+ * provider doesn't list is fixed without pasting the key again. */
 async function onSaveKey(event: Event) {
   const form = event.target as HTMLFormElement
   const fields = new FormData(form)
-  const keyInput = form.elements.namedItem('api_key') as HTMLInputElement
   const key = {
     base_url: String(fields.get('base_url') ?? '').trim(),
     model: String(fields.get('model') ?? '').trim(),
     api_key: String(fields.get('api_key') ?? '').trim(),
   }
-  keyInput.value = ''
   await saveKey(props.datasetId, key)
   if (!error.value) form.reset()
+  else if (errorCode.value === 'key_rejected') (form.elements.namedItem('api_key') as HTMLInputElement).value = ''
+  else if (errorCode.value === 'model_unknown') (form.elements.namedItem('model') as HTMLInputElement).focus()
 }
 
 /** Label sentences named in the guide wait in browser storage until the

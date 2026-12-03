@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import {
   CUSTOM_LLM_PROVIDER,
   DEFAULT_LLM_PROVIDER,
@@ -63,6 +63,11 @@ const checking = ref(false)
 const saving = ref(false)
 const busy = computed(() => checking.value || saving.value)
 const keyError = ref<string | null>(null)
+/** The refusal shown is about the model, not the key. */
+const modelRefused = ref(false)
+watch(keyError, (error) => {
+  if (!error) modelRefused.value = false
+})
 const listNote = ref('')
 /** The key saved in this visit was checked with the provider. Without a
  * check, consent says the key is saved, not that it works. */
@@ -70,6 +75,8 @@ const keyVerified = ref(false)
 let lookup = 0
 
 const keyInput = ref<HTMLInputElement | null>(null)
+/** The model's select once the provider's models are listed, else its text field. */
+const modelInput = ref<HTMLInputElement | HTMLSelectElement | null>(null)
 
 function onProviderChange() {
   model.value = provider.value.defaultModel ?? ''
@@ -85,6 +92,11 @@ function onProviderChange() {
  * platform won't use is not the key's fault. */
 function refused(message: string, code: string | null): string {
   if (code === 'key_rejected') return `That key was refused by ${provider.value.name}. Check it and paste it again.`
+  // Saving checked the model with the provider (BAIGLE #240): the key is fine.
+  if (code === 'model_unknown') {
+    const who = provider.value.id === CUSTOM_LLM_PROVIDER ? 'The provider' : provider.value.name
+    return `${who} doesn't list the model “${model.value.trim()}”. Choose one from its list or check the name.`
+  }
   // The server's own words, e.g. a space or a stray character in the paste.
   if (code === 'invalid_request') return `${message} Check it and paste it again.`
   // `credential_unusable` from saving is also how the platform says it can't
@@ -184,6 +196,8 @@ async function listModels() {
 async function onSaveKey() {
   if (saving.value) return
   saving.value = true
+  /** The field to put focus on once the form is usable again. */
+  let focus: Ref<HTMLElement | null> | null = null
   try {
     // The key field's change (on blur, or Enter) may have started a listing
     // just before this submit: wait for it, so the save isn't lost to it.
@@ -200,24 +214,44 @@ async function onSaveKey() {
     if (props.adapter.listLlmModels) {
       const check = await checkKey({ base_url: key.base_url, api_key: key.api_key })
       if (check.outcome === 'key_rejected' || check.outcome === 'key_malformed' || check.outcome === 'address_refused') {
-        apiKey.value = ''
+        forgetKey()
         await showRefusal(check)
         return
       }
       verified = check.outcome === 'ok'
     }
-    apiKey.value = ''
     const failed = await props.saveKey(key)
-    if (failed) keyError.value = refused(failed.message, failed.code)
-    else {
+    if (failed) {
+      keyError.value = refused(failed.message, failed.code)
+      // Only a key the provider rejects is pasted again; any other refusal,
+      // a model it doesn't list above all, keeps the key in the field.
+      if (failed.code === 'key_rejected') {
+        forgetKey()
+        focus = keyInput
+      } else if (failed.code === 'model_unknown') {
+        modelRefused.value = true
+        focus = modelInput
+      }
+    } else {
+      forgetKey()
       keyVerified.value = verified
       ownKeyChosen.value = false
     }
-    // The check's signature holds the key: drop it once the key is sent.
-    lastCheck = null
   } finally {
     saving.value = false
   }
+  if (focus) {
+    // The fields are disabled while saving: focus once they are not.
+    await nextTick()
+    focus.value?.focus()
+  }
+}
+
+/** Clears the key from the form. The last check's signature holds the key
+ * too, so it goes with it; while the key stays in the field, so does its check. */
+function forgetKey() {
+  apiKey.value = ''
+  lastCheck = null
 }
 
 // Consent.
@@ -286,10 +320,10 @@ async function onAllow() {
         </div>
         <div class="vmlb-field">
           <label for="vmlb-guide-model">Model</label>
-          <select v-if="models" id="vmlb-guide-model" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy">
+          <select v-if="models" id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined">
             <option v-for="o in modelOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
-          <input v-else id="vmlb-guide-model" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" />
+          <input v-else id="vmlb-guide-model" ref="modelInput" v-model="model" name="model" type="text" class="vmlb-guide-input" :disabled="busy" :aria-invalid="modelRefused ? 'true' : undefined" />
           <p v-if="freeChosen" class="vmlb-guide-hint">{{ FREE_MODEL_HINT }}</p>
           <p v-if="listNote" class="vmlb-guide-hint">{{ listNote }}</p>
           <p v-else-if="!models && adapter.listLlmModels" class="vmlb-guide-hint">Paste your key to choose from this provider's models.</p>
@@ -308,7 +342,7 @@ async function onAllow() {
             data-1p-ignore
             data-lpignore="true"
             :disabled="busy"
-            :aria-invalid="keyError ? 'true' : undefined"
+            :aria-invalid="keyError && !modelRefused ? 'true' : undefined"
             @change="listModels"
           />
         </div>
