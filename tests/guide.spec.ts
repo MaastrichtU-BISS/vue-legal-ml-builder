@@ -301,6 +301,35 @@ describe('Try it: the agreement check', () => {
     expect(agreementLine(null)).toBe('Each answer counts toward the check.')
   })
 
+  it('says when fewer text instances can be checked than the sample still needs (BAIGLE #267)', () => {
+    expect(agreementLine(llmAgreement({ checkable: 28 }))).toBe(
+      '0 of 30 checked. Only 28 text instances are left to check, fewer than the 30 the check needs, so label the rest one at a time.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12, checkable: 5 }))).toBe(
+      '12 of 30 checked. You agreed with the AI on 10 of them. Only 5 text instances are left to check, fewer than the 18 more the check needs, so label the rest one at a time.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 1, agreed: 1, rate: 1, checkable: 1 }))).toBe(
+      '1 of 30 checked. You agreed with the AI on it. Only 1 text instance is left to check, fewer than the 29 more the check needs, so label the rest one at a time.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 3, agreed: 2, rate: 2 / 3, checkable: 0 }))).toBe(
+      '3 of 30 checked. You agreed with the AI on 2 of them. No text instances are left to check, so the check can\'t finish.',
+    )
+  })
+
+  it('counts down as before when enough can be checked, or the server does not say (BAIGLE #267)', () => {
+    const plain = '12 of 30 checked. You agreed with the AI on 10 of them. 18 more to check before it can label the rest.'
+    expect(agreementLine(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12 }))).toBe(plain)
+    expect(agreementLine(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12, checkable: 18 }))).toBe(plain)
+    expect(agreementLine(llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12, checkable: 400 }))).toBe(plain)
+    // Past the sample, nothing is left to check: the threshold is what counts.
+    expect(agreementLine(llmAgreement({ checked: 34, agreed: 25, rate: 25 / 34, checkable: 0 }))).toBe(
+      '34 checked (30 needed). You agreed with the AI on 25 of them. You need to agree with it at least 80% of the time before it can label the rest.',
+    )
+    expect(agreementLine(llmAgreement({ checked: 30, agreed: 21, rate: 0.7, checkable: 0 }))).toBe(
+      '30 of 30 checked. You agreed with the AI on 21 of them. You need to agree with it at least 80% of the time before it can label the rest.',
+    )
+  })
+
   it('reads one checked answer in the singular (BAIGLE #248)', () => {
     expect(agreementLine(llmAgreement({ checked: 1, agreed: 1, rate: 1 }))).toBe(
       '1 of 30 checked. You agreed with the AI on it. 29 more to check before it can label the rest.',

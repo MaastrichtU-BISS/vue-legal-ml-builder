@@ -160,7 +160,7 @@ describe('LLM assistance: status and own key', () => {
     wrapper.unmount()
   })
 
-  it('clears the key from the form when saving it fails, and says why', async () => {
+  it('keeps the key in the form when saving it fails for another reason, and says why (BAIGLE #263)', async () => {
     const status = llmStatus({ mode: 'none', destination: null, model: null, remaining_tokens: null, acknowledged: false })
     const { wrapper } = await mounted({
       getLlmStatus: vi.fn().mockResolvedValue(status),
@@ -174,7 +174,62 @@ describe('LLM assistance: status and own key', () => {
     await flushPromises()
 
     expect(panel(wrapper).text()).toContain('The base URL must point to a public host.')
+    expect((wrapper.find('input[name="api_key"]').element as HTMLInputElement).value).toBe('sk-secret')
+    wrapper.unmount()
+  })
+
+  async function saveRefused(message: string, code: string) {
+    const status = llmStatus({ mode: 'none', destination: null, model: null, remaining_tokens: null, acknowledged: false })
+    const { wrapper } = await mounted({
+      getLlmStatus: vi.fn().mockResolvedValue(status),
+      saveLlmKey: vi.fn().mockRejectedValue(refusal(message, code)),
+    })
+    await wrapper.find('input[name="base_url"]').setValue('https://api.example.com/v1')
+    await wrapper.find('input[name="model"]').setValue('gpt-x')
+    await wrapper.find('input[name="api_key"]').setValue('sk-secret')
+    await wrapper.find('form.vmlb-llm-key').trigger('submit')
+    await flushPromises()
+    return wrapper
+  }
+
+  it('keeps the key and puts focus on the model when the provider lists no such model (BAIGLE #263)', async () => {
+    // legal-ml-core's PUT /llm/key: model_unknown (BAIGLE #240).
+    const wrapper = await saveRefused('The provider doesn\'t offer a model called "gpt-x". Choose one from its list.', 'model_unknown')
+
+    expect(panel(wrapper).text()).toContain('The provider doesn\'t offer a model called "gpt-x". Choose one from its list.')
+    expect((wrapper.find('input[name="api_key"]').element as HTMLInputElement).value).toBe('sk-secret')
+    expect(document.activeElement).toBe(wrapper.find('input[name="model"]').element)
+    expect(wrapper.find('input[name="model"]').attributes('aria-invalid')).toBe('true')
+    expect(panel(wrapper).find('[role="alert"]').text()).toContain('gpt-x')
+    // Editing the model drops its invalid mark.
+    await wrapper.find('input[name="model"]').setValue('gpt-y')
+    expect(wrapper.find('input[name="model"]').attributes('aria-invalid')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('clears the key from the form when the provider rejects it (BAIGLE #263)', async () => {
+    const wrapper = await saveRefused('The provider rejected this API key.', 'key_rejected')
+
+    expect(panel(wrapper).text()).toContain('The provider rejected this API key.')
     expect((wrapper.find('input[name="api_key"]').element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('clears a key kept after a refusal when the Base URL changes, so it is never sent to another provider (BAIGLE #263)', async () => {
+    const wrapper = await saveRefused('The provider doesn\'t offer a model called "gpt-x". Choose one from its list.', 'model_unknown')
+    const keyField = () => wrapper.find('input[name="api_key"]').element as HTMLInputElement
+
+    // The same address again keeps it.
+    await wrapper.find('input[name="base_url"]').setValue('https://api.example.com/v1')
+    expect(keyField().value).toBe('sk-secret')
+
+    await wrapper.find('input[name="base_url"]').setValue('https://other.example.net/v1')
+    expect(keyField().value).toBe('')
+
+    // A key typed for the new address stays.
+    await wrapper.find('input[name="api_key"]').setValue('sk-other')
+    await wrapper.find('input[name="base_url"]').setValue('https://third.example.org/v1')
+    expect(keyField().value).toBe('sk-other')
     wrapper.unmount()
   })
 
@@ -680,7 +735,7 @@ describe('LLM assistance: labelling many items at once', () => {
 
     await click(wrapper, 'Estimate the cost')
     await click(wrapper, 'Start labelling 3 text instances')
-    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'])
+    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'], undefined, undefined)
     expect(getLlmJob).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(3000)

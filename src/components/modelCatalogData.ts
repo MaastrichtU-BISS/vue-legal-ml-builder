@@ -22,7 +22,7 @@ export function defaultModelFor(available: string[]): string {
 
 export const quickGuides: Record<string, Array<{ q: string; a: string }>> = {
   classification: [
-    { q: 'Need explainability?', a: 'Decision Tree or Logistic Regression' },
+    { q: 'Want a way of deciding that is easy to follow?', a: 'Decision Tree (a chain of yes-or-no questions) or Logistic Regression' },
     { q: 'Large text corpus?', a: 'Naive Bayes (fast) or SVM (accurate)' },
     { q: 'Complex multi-factor analysis?', a: 'Random Forest' },
     { q: 'Similar document comparison?', a: 'SVM' },
@@ -62,10 +62,10 @@ export interface ModelInfo {
 export const allModelInfo: Record<string, ModelInfo> = {
   decision_tree: {
     label: 'Decision Tree',
-    shortDesc: 'Tree-based classification with interpretable rules',
-    whenToUse: 'Select this if you want to see clear reasoning behind each prediction',
-    example: '"Why is this case classified as relevant? Based on jurisdiction, issue type, and year."',
-    strengths: ['Highly interpretable — shows the decision path', 'Easy to explain to non-technical stakeholders', 'Works well with categorical features'],
+    shortDesc: 'Decides with a chain of yes-or-no questions about the words',
+    whenToUse: 'Select this if you want a Model whose way of deciding is easy to describe: a chain of yes-or-no questions about the words in a text',
+    example: '"Does the text mention a tenant? If yes, does it name a monthly rent? Then it is a lease agreement."',
+    strengths: ['Simple to explain how this kind of Model works', 'Quick to train', 'A shallower tree keeps the questions few'],
     bestFor: 'Legal research categorisation, case relevance filtering, regulatory compliance checks',
   },
   logistic_regression: {

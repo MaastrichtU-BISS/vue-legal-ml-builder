@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allModelInfo, modelsByTaskType, modelTypeLabel, parameterSchemas, quickGuideFor } from '../src/components/modelCatalogData'
+import { allModelInfo, modelsByTaskType, modelTypeLabel, parameterSchemas, quickGuideFor, quickGuides } from '../src/components/modelCatalogData'
 
 const field = (modelType: string, key: string) => parameterSchemas[modelType].find((p) => p.key === key)!
 
@@ -76,5 +76,25 @@ describe('the summarization parameter schema', () => {
     expect(field('t5_small', 'learning_rate')).toMatchObject({ type: 'number', min: 1e-6, max: 0.01, default: 3e-4, step: 'any' })
     expect(field('t5_small', 'batch_size')).toMatchObject({ type: 'number', min: 2, max: 16, default: 8 })
     expect(field('t5_small', 'epochs')).toMatchObject({ type: 'number', min: 1, max: 10, default: 3 })
+  })
+})
+
+describe('the model cards', () => {
+  const promises = /each (prediction|result)|decision path|reasoning behind|explainab|shows (why|how it decided)/i
+
+  it('describe how a Model decides, never a reason shown for each prediction', () => {
+    for (const [modelType, info] of Object.entries(allModelInfo)) {
+      for (const text of [info.shortDesc, info.whenToUse, info.example, info.bestFor, ...info.strengths]) {
+        expect(text, modelType).not.toMatch(promises)
+      }
+    }
+    for (const guide of Object.values(quickGuides)) {
+      for (const { q, a } of guide) expect(`${q} ${a}`).not.toMatch(promises)
+    }
+  })
+
+  it('says the Decision Tree decides with a chain of yes-or-no questions', () => {
+    expect(allModelInfo.decision_tree.shortDesc).toMatch(/yes-or-no questions/)
+    expect(allModelInfo.decision_tree.whenToUse).toMatch(/yes-or-no questions/)
   })
 })

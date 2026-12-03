@@ -373,7 +373,26 @@ describe('step 5, Do the rest: the next N items are the next N the queue serves 
     // The next 2 served are p1 and p3; p1 already has the AI's answer.
     expect(adapter.estimateLlmAnnotation).toHaveBeenLastCalledWith('ds-1', ['p3'])
     await click(wrapper, 'Start labelling 1 text instance')
-    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'])
+    // The queue's next 2 go along as the estimate took them, answered one included (BAIGLE #258).
+    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p3'], ['p1', 'p3'], 2)
+    wrapper.unmount()
+  })
+
+  it("shows the server's refusal when the next items changed after Start checked them, and asks for the cost again (BAIGLE #258)", async () => {
+    // legal-ml-core's POST /llm/datasets/<id>/annotate: 409 queue_changed.
+    const startLlmAnnotation = vi.fn().mockRejectedValue(
+      refusal('The text instances still to label changed since the cost was worked out. Work it out again.', 'queue_changed', { status: 409 }),
+    )
+    const { adapter, wrapper } = await nextN(2, { startLlmAnnotation })
+    await click(wrapper, 'Start labelling 2 text instances')
+
+    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['p1', 'p3'], ['p1', 'p3'], 2)
+    expect(alerts(wrapper)).toEqual(['The text instances still to label changed since the cost was worked out. Work it out again.'])
+    // The estimate is gone: no Start on it, the cost is worked out again.
+    expect(wrapper.findAll('button').some((b) => b.text().startsWith('Start labelling'))).toBe(false)
+    expect(button(wrapper, 'Work out the cost')).toBeDefined()
+    expect(adapter.getLlmJob).not.toHaveBeenCalled()
+    expect(localStorage.getItem('vmlb-guide-job:ds-1')).toBeNull()
     wrapper.unmount()
   })
 
@@ -467,7 +486,8 @@ describe('step 5, Do the rest: the running job', () => {
     await click(wrapper, 'Start labelling 28 text instances')
     await poll()
 
-    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28))
+    // Every item: no queue prefix for the server to check, and no N (BAIGLE #258).
+    expect(adapter.startLlmAnnotation).toHaveBeenCalledWith('ds-1', ids(0, 28), undefined, undefined)
     expect(adapter.getLlmJob).toHaveBeenCalledWith('job-1')
     expect(guide(wrapper).text()).toContain('12 of 28 text instances done')
     expect(guide(wrapper).find('[role="progressbar"]').attributes('aria-valuenow')).toBe('12')

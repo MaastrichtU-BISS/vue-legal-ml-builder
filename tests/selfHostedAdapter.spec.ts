@@ -291,6 +291,11 @@ describe('createSelfHostedAdapter LLM methods', () => {
     const startedSubset = await call({ job_id: 'job-1', estimate }, (a) => a.startLlmAnnotation!('ds-1', ['t1']), 202)
     expect(startedSubset.calls[0].body).toEqual({ task_ids: ['t1'], confirm_estimate: true })
 
+    // The next N: the queue's first N as the estimate took them, for the server to check (BAIGLE #258).
+    // With the N chosen, which the prefix falls short of when fewer are left.
+    const startedNext = await call({ job_id: 'job-1', estimate }, (a) => a.startLlmAnnotation!('ds-1', ['t2'], ['t1', 't2'], 5), 202)
+    expect(startedNext.calls[0].body).toEqual({ task_ids: ['t2'], queue_prefix: ['t1', 't2'], queue_count: 5, confirm_estimate: true })
+
     const job = { status: 'running', total: 2, done: 1, created: 1, invalid: 0 }
     const polled = await call(job, (a) => a.getLlmJob!('job-1'))
     expect(polled.calls[0]).toEqual(expect.objectContaining({ url: '/api/llm/jobs/job-1', method: undefined }))

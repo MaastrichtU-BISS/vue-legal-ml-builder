@@ -29,7 +29,7 @@ const emit = defineEmits<{
 }>()
 
 const {
-  status, suggestions, agreement, prompt, promptError, error, notice, isBusy, budgetExhausted, hasAccess, ready,
+  status, suggestions, agreement, prompt, promptError, error, errorCode, notice, isBusy, budgetExhausted, hasAccess, ready,
   estimate, job,
   refresh, refreshProgress, saveKey, deleteKey, acknowledge, suggest, bulkAccept, loadPrompt, savePrompt,
   estimateJob, clearEstimate, startJob,
@@ -104,19 +104,40 @@ async function batchIds(): Promise<Id[]> {
     .map((task) => task.id)
 }
 
-/** The key is read from the form when sent and cleared from it straight after. */
+/** The base URL the key in the form was sent to by Save. A kept key must not
+ * then go to another address the user switches to (BAIGLE #263). */
+let keySentTo: string | null = null
+/** The provider refused the model just saved: marked until it is edited. */
+const modelRefused = ref(false)
+
+/** The key is read from the form when sent. It leaves the form once saved,
+ * when the provider rejects it, or when the Base URL changes after a Save;
+ * any other refusal keeps it, so a model the provider doesn't list is fixed
+ * without pasting the key again. */
 async function onSaveKey(event: Event) {
   const form = event.target as HTMLFormElement
   const fields = new FormData(form)
-  const keyInput = form.elements.namedItem('api_key') as HTMLInputElement
   const key = {
     base_url: String(fields.get('base_url') ?? '').trim(),
     model: String(fields.get('model') ?? '').trim(),
     api_key: String(fields.get('api_key') ?? '').trim(),
   }
-  keyInput.value = ''
+  keySentTo = key.base_url
   await saveKey(props.datasetId, key)
+  if (!error.value || errorCode.value === 'key_rejected') keySentTo = null
   if (!error.value) form.reset()
+  else if (errorCode.value === 'key_rejected') (form.elements.namedItem('api_key') as HTMLInputElement).value = ''
+  modelRefused.value = !!error.value && errorCode.value === 'model_unknown'
+  if (modelRefused.value) (form.elements.namedItem('model') as HTMLInputElement).focus()
+}
+
+/** A key Save sent to one base URL is pasted again for another, never sent on. */
+function onBaseUrlInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (keySentTo === null || input.value.trim() === keySentTo) return
+  const keyField = input.form?.elements.namedItem('api_key') as HTMLInputElement | null
+  if (keyField) keyField.value = ''
+  keySentTo = null
 }
 
 /** Label sentences named in the guide wait in browser storage until the
@@ -155,7 +176,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
 <template>
   <section class="vmlb-llm" :class="embedded ? 'vmlb-llm-embedded' : 'vmlb-card'" aria-label="LLM suggestions">
     <h2 v-if="!embedded" class="vmlb-llm-title">LLM suggestions</h2>
-    <div v-if="error" class="vmlb-alert-error"><Icon name="alert" /> {{ error }}</div>
+    <div v-if="error" class="vmlb-alert-error" role="alert"><Icon name="alert" /> {{ error }}</div>
     <p v-if="notice" class="vmlb-muted" role="status">{{ notice }}</p>
 
     <template v-if="status">
@@ -309,15 +330,15 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           <p class="vmlb-muted">Any OpenAI-compatible service works. The key is stored encrypted and never shown again.</p>
           <div class="vmlb-field">
             <label for="vmlb-llm-base-url">Base URL</label>
-            <input id="vmlb-llm-base-url" name="base_url" type="url" required placeholder="https://api.example.com/v1" />
+            <input id="vmlb-llm-base-url" name="base_url" type="url" required placeholder="https://api.example.com/v1" @input="onBaseUrlInput" />
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-model">Model</label>
-            <input id="vmlb-llm-model" name="model" type="text" required />
+            <input id="vmlb-llm-model" name="model" type="text" required :aria-invalid="modelRefused && errorCode === 'model_unknown' ? 'true' : undefined" @input="modelRefused = false" />
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-api-key">API key</label>
-            <input id="vmlb-llm-api-key" name="api_key" type="password" required autocomplete="off" />
+            <input id="vmlb-llm-api-key" name="api_key" type="password" required autocomplete="off" @input="keySentTo = null" />
           </div>
           <button class="vmlb-btn-secondary" type="submit" :disabled="isBusy">Save key</button>
         </form>

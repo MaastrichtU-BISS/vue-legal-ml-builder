@@ -810,16 +810,26 @@ function loadRest(): Promise<boolean> {
 /** The items the AI is asked to label. Every item: those it can still label.
  * The next `scope.count`: the next ones the annotation view serves (queue
  * order), less those that already have its answer, which the server would
- * skip and the estimate must not count. Read afresh each time: a failed read
- * throws rather than fall back to an old list or to every pending item, and so
- * does a sample the AI has already answered in full. Undefined (every pending
- * item) only when the adapter can't list them. */
+ * skip and the estimate must not count; `prefix` is those next ones before
+ * that, which Start sends so the server can refuse a queue that moved on
+ * (BAIGLE #258). Read afresh each time: a failed read throws rather than fall
+ * back to an old list or to every pending item, and so does a sample the AI
+ * has already answered in full. Undefined ids (every pending item) only when
+ * the adapter can't list them. */
+interface RestSample {
+  ids: Id[] | undefined
+  prefix?: Id[]
+  /** The N chosen, which the prefix falls short of when fewer are left. */
+  count?: number
+}
+/** Start found, or the server refused, items that are no longer the next ones. */
+const QUEUE_CHANGED = 'The text instances still to label changed since the cost was worked out. Work it out again.'
 const REQUEUED = 'The order of the text instances changed, so the next text instance is shown again. Work out the cost again.'
 /** Set when the items left show the item on screen isn't the queue's first. */
 let requeueWanted = false
 
-async function restIds(scope: RestScope): Promise<Id[] | undefined> {
-  if (!props.adapter.listAnnotationTasks) return undefined
+async function restIds(scope: RestScope): Promise<RestSample> {
+  if (!props.adapter.listAnnotationTasks) return { ids: undefined }
   let reading = loadRest()
   let read = await reading
   // An overtaken read already resolves with the newer one; this catches a read
@@ -840,7 +850,7 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
     throw new Error(REQUEUED)
   }
   const open = labellable.value ?? restTasks.value
-  if (scope.count === null) return open.map((t) => t.id)
+  if (scope.count === null) return { ids: open.map((t) => t.id) }
   const sample = restTasks.value.slice(0, scope.count)
   const ids = sample.filter((t) => open.includes(t)).map((t) => t.id)
   // With nothing left for the AI at all, the empty estimate says so, as for every item.
@@ -851,7 +861,7 @@ async function restIds(scope: RestScope): Promise<Id[] | undefined> {
         : `The next ${count(sample.length, 'text instance')} already have the AI's answer, so it won't label them again. Choose more text instances.`,
     )
   }
-  return ids
+  return { ids, prefix: sample.map((t) => t.id), count: scope.count }
 }
 
 // The item on screen moved on (a label saved, or a Skip): the estimate's items
@@ -879,7 +889,7 @@ function changeRest() {
 
 /** The choice and the items the latest estimate was worked out for: Start
  * checks they are still the ones to label. */
-let estimated: { scope: RestScope; ids: Id[] | undefined } | null = null
+let estimated: ({ scope: RestScope } & RestSample) | null = null
 let estimatesAsked = 0
 /** A save or Skip in the workspace while Start checks the items. */
 let movedDuringStart = false
@@ -895,9 +905,9 @@ async function estimateRest(scope: RestScope) {
   requeueWanted = false
   try {
     const sample = async () => {
-      const ids = await restIds(scope)
-      if (asked === estimatesAsked) estimated = { scope, ids }
-      return ids
+      const read = await restIds(scope)
+      if (asked === estimatesAsked) estimated = { scope, ...read }
+      return read.ids
     }
     // An estimate left behind (cleared or asked again) leaves the error alone.
     const current = await llm.estimateJob(props.datasetId, sample)
@@ -928,12 +938,12 @@ async function startRest() {
       let now: Id[] | undefined
       requeueWanted = false
       try {
-        now = await restIds(sample.scope)
+        now = (await restIds(sample.scope)).ids
       } catch (err) {
         llm.clearEstimate()
         // A save or Skip meanwhile explains it: the view has moved on already.
         if (props.busy || movedDuringStart || props.currentTaskId !== onScreen) {
-          restError.value = 'The text instances still to label changed since the cost was worked out. Work it out again.'
+          restError.value = QUEUE_CHANGED
           return
         }
         restError.value = err instanceof Error ? err.message : "Couldn't read the text instances still to label. Try again."
@@ -948,12 +958,17 @@ async function startRest() {
       // A save or Skip meanwhile moves the queue on, even when the read came first.
       if (props.busy || movedDuringStart || props.currentTaskId !== onScreen || !sameIds(now, sample.ids)) {
         llm.clearEstimate()
-        restError.value = 'The text instances still to label changed since the cost was worked out. Work it out again.'
+        restError.value = QUEUE_CHANGED
         return
       }
     }
-    await llm.startJob(props.datasetId)
-    if (llm.error.value) restError.value = llm.error.value
+    // The server checks the next items itself too: they may change between
+    // the check above and the job starting (BAIGLE #258).
+    await llm.startJob(props.datasetId, { queuePrefix: sample?.prefix, queueCount: sample?.count })
+    if (llm.errorCode.value === 'queue_changed') {
+      llm.clearEstimate()
+      restError.value = QUEUE_CHANGED
+    } else if (llm.error.value) restError.value = llm.error.value
     else if (llm.jobId.value) writeGuideJob(props.datasetId, llm.jobId.value)
   } finally {
     restBusy.value = false

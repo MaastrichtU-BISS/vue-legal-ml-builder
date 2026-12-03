@@ -378,6 +378,9 @@ export interface LlmAgreement {
   min_sample: number
   threshold: number
   unlocked: boolean
+  /** Pending, not held-back text instances that can still be checked.
+   * Older servers omit it. */
+  checkable?: number
 }
 
 export interface LlmEstimate {
@@ -805,8 +808,13 @@ export interface MLAdapter {
   bulkAcceptLlmSuggestions?(datasetId: Id): Promise<{ accepted: number; agreement: LlmAgreement }>
   /** Leave `taskIds` out for every pending item in the Dataset. */
   estimateLlmAnnotation?(datasetId: Id, taskIds?: Id[]): Promise<LlmEstimate>
-  /** Starts a job on the worker, once the user has seen the estimate. */
-  startLlmAnnotation?(datasetId: Id, taskIds?: Id[]): Promise<{ job_id: Id; estimate: LlmEstimate }>
+  /** Starts a job on the worker, once the user has seen the estimate.
+   * `queuePrefix`: for "the next N", the next N pending, not held-back items in
+   * queue order the estimate took `taskIds` from; the server refuses with
+   * `queue_changed` (409) when they are no longer the next ones. `queueCount`:
+   * the N the user chose, sent with `queuePrefix`, which may be shorter when
+   * fewer items are left. */
+  startLlmAnnotation?(datasetId: Id, taskIds?: Id[], queuePrefix?: Id[], queueCount?: number): Promise<{ job_id: Id; estimate: LlmEstimate }>
   getLlmJob?(jobId: Id): Promise<LlmJob>
 
   // Summarization. Optional: without `summarize` the summarization widget says
