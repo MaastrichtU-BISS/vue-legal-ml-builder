@@ -37,7 +37,7 @@ describe('ModelQuestionTree', () => {
     const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification' } })
     expect(wrapper.text()).toContain('What matters most to you?')
 
-    await answer(wrapper, 'Being able to explain each result')
+    await answer(wrapper, 'Understanding how the model decides')
     await answer(wrapper, 'As rules a colleague can follow')
 
     expect(wrapper.text()).toContain('Decision Tree')
@@ -73,9 +73,9 @@ describe('ModelQuestionTree', () => {
 
     await answer(wrapper, 'Quick results on a lot of documents')
 
-    expect(wrapper.find('.vmlb-guide-rec-basis').text()).toBe(
-      'Based on your answer "Quick results on a lot of documents", and on this Dataset\'s 2,500 text instances and 2 labels.',
-    )
+    // Naive Bayes needs no minimum size and the labels are even, so only the answer counts.
+    expect(wrapper.find('.vmlb-guide-rec-basis').text()).toBe('Based on your answer "Quick results on a lot of documents".')
+    expect(wrapper.find('.vmlb-guide-tree').attributes('role')).toBe('group')
     expect(wrapper.find('.vmlb-guide-rec-current svg').exists()).toBe(true)
   })
 
@@ -88,7 +88,7 @@ describe('ModelQuestionTree', () => {
     expect(wrapper.find('.vmlb-guide-rec-name').text()).toBe('Random Forest')
     expect(wrapper.emitted('select')?.[0]).toEqual(['random_forest', { class_weight: 'balanced' }])
     expect(wrapper.find('.vmlb-guide-rec-desc').text()).toBe(
-      'Recommended because this Dataset has only 400 documents, which is too few for LegalBERT to learn from, '
+      'Recommended because this Dataset has only 400 text instances, which is too few for LegalBERT to learn from, '
       + 'and Random Forest gets good results from fewer. '
       + 'Rare labels count for more, because some labels in this Dataset are much rarer than others.',
     )
@@ -101,5 +101,17 @@ describe('ModelQuestionTree', () => {
 
     await wrapper.setProps({ labelCounts: { Granted: 90, Refused: 10 } })
     expect(wrapper.emitted('select')?.[1]).toEqual(['svm', { class_weight: 'balanced' }])
+  })
+
+  it('does not apply the advice again when only its basis changes', async () => {
+    // A second select would reset settings the user has already edited.
+    const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification', autoApply: true } })
+    await answer(wrapper, 'The best results, even if training takes much longer')
+    expect(wrapper.emitted('select')).toHaveLength(1)
+    const before = wrapper.find('.vmlb-guide-rec-basis').text()
+
+    await wrapper.setProps({ rowCount: 5000, labelCounts: { Granted: 50, Refused: 50 } })
+    expect(wrapper.find('.vmlb-guide-rec-basis').text()).not.toBe(before)
+    expect(wrapper.emitted('select')).toHaveLength(1)
   })
 })

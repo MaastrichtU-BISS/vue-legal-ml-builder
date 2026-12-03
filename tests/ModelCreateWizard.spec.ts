@@ -65,18 +65,25 @@ describe('ModelCreateWizard', () => {
     expect(wrapper.findAll('.vmlb-model-card').length).toBeGreaterThan(1)
   })
 
-  it('marks the selected model card with a check and aria-pressed', async () => {
+  it('marks the selected model card with a check, and Space or Enter on a card selects it', async () => {
     const adapter = createTestAdapter({ listDatasets: vi.fn().mockResolvedValue([dataset()]) })
     const wrapper = mount(ModelCreateWizard, { props: { adapter, datasetId: 'ds-1' } })
     await flushPromises()
     await wrapper.find('.vmlb-show-models').trigger('click')
 
     const selected = wrapper.find('.vmlb-model-card.vmlb-selected')
-    expect(selected.attributes('aria-pressed')).toBe('true')
+    expect(selected.attributes('aria-current')).toBe('true')
     expect(selected.find('.vmlb-badge svg').exists()).toBe(true)
     const others = wrapper.findAll('.vmlb-model-card:not(.vmlb-selected)')
     expect(others.length).toBeGreaterThan(0)
-    expect(others.every((c) => c.attributes('aria-pressed') === 'false')).toBe(true)
+    expect(others.every((c) => c.attributes('aria-current') === undefined)).toBe(true)
+
+    await others[0].trigger('keydown', { key: ' ' })
+    expect(others[0].classes()).toContain('vmlb-selected')
+    // Enter on the card's own details button opens the details, it does not select.
+    const next = wrapper.findAll('.vmlb-model-card:not(.vmlb-selected)')[0]
+    await next.find('.vmlb-link-btn').trigger('keydown', { key: 'Enter' })
+    expect(next.classes()).not.toContain('vmlb-selected')
   })
 
   it('keeps every model on show while the user compares them', async () => {
@@ -706,7 +713,7 @@ describe('ModelCreateWizard', () => {
         await answer(wrapper, 'The best results, even if training takes much longer')
         await flushPromises()
         expect(selectedCards(wrapper)).toEqual(['Logistic Regression'])
-        expect(wrapper.find('.vmlb-guide-rec-desc').text()).toContain('only 300 documents')
+        expect(wrapper.find('.vmlb-guide-rec-desc').text()).toContain('only 300 text instances')
       })
     })
   })

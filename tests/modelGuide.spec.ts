@@ -52,7 +52,7 @@ describe('adviseFor', () => {
     const advice = adviseFor(best, { rowCount: 300 })
     expect(advice.modelType).toBe('random_forest')
     expect(advice.why).toBe(
-      'Recommended because this Dataset has only 300 documents, which is too few for LegalBERT to learn from, '
+      'Recommended because this Dataset has only 300 text instances, which is too few for LegalBERT to learn from, '
       + 'and Random Forest gets good results from fewer.',
     )
     expect(adviseFor(best, { rowCount: 5000 }).modelType).toBe('legalbert')
@@ -97,6 +97,11 @@ describe('the explain notes', () => {
     expect(optionFor('classification', 'As how strongly the text points to each label').note)
       .toBe('It is the easiest model to understand: it weighs how strongly words point to each label.')
     expect(explain.help).toContain('does not yet show, for one text, why it got its label')
+    // Nor do the question and the answer that lead there, and the package names no host.
+    const priority = decisionTreeFor('classification')!.nodes.priority
+    const leadsThere = priority.options.find((o) => o.next === 'explain')!
+    for (const text of [explain.question, leadsThere.label]) expect(text).not.toMatch(/each result/i)
+    expect(explain.help).not.toMatch(/BAIGLE/)
   })
 
   it('read well as the reason on the recommendation', () => {
@@ -109,16 +114,28 @@ describe('the explain notes', () => {
 describe('the basis of the advice', () => {
   const option = () => optionFor('classification', 'As how strongly the text points to each label')
 
-  it('names the answer, the number of text instances and the number of labels', () => {
+  it('names only the answer when the Dataset facts did not change the advice', () => {
+    // Logistic Regression needs no minimum size, and even labels change no setting.
     const advice = adviseFor(option(), { rowCount: 1200, labelCounts: { Granted: 500, Refused: 400, Partly: 300 } })
-    expect(advice.basis).toBe(
-      'Based on your answer "As how strongly the text points to each label", and on this Dataset\'s 1,200 text instances and 3 labels.',
-    )
+    expect(advice.basis).toBe('Based on your answer "As how strongly the text points to each label".')
   })
 
-  it('leaves out the labels when they are not known', () => {
-    expect(adviseFor(option(), { rowCount: 1, labelCounts: {} }).basis).toBe(
-      'Based on your answer "As how strongly the text points to each label", and on this Dataset\'s 1 text instance.',
+  it('names the size when the recommended Model needs many text instances', () => {
+    const best = optionFor('classification', 'The best results, even if training takes much longer')
+    expect(adviseFor(best, { rowCount: 300 }).basis).toBe(
+      'Based on your answer "The best results, even if training takes much longer", and on this Dataset\'s 300 text instances.',
+    )
+    expect(adviseFor(best, { rowCount: 1 }).basis).toContain('this Dataset\'s 1 text instance.')
+  })
+
+  it('names the labels when some are much rarer and the settings make up for it', () => {
+    expect(adviseFor(option(), { labelCounts: { Granted: 90, Refused: 10 } }).basis).toBe(
+      'Based on your answer "As how strongly the text points to each label", and on its labels, some much rarer than others.',
+    )
+    const best = optionFor('classification', 'The best results, even if training takes much longer')
+    expect(adviseFor(best, { rowCount: 400, labelCounts: { Granted: 380, Refused: 20 } }).basis).toBe(
+      'Based on your answer "The best results, even if training takes much longer", and on this Dataset\'s 400 text instances '
+      + 'and its labels, some much rarer than others.',
     )
   })
 
@@ -192,6 +209,17 @@ describe('every guide recommendation', () => {
       expect(why, where).toMatch(/^Recommended because /)
       expect(why.split(/(?<=\.) (?=[A-Z])/).length, `${where}: ${why}`).toBeLessThanOrEqual(2)
       expect(why, where).not.toMatch(jargon)
+    }
+  })
+
+  it('says what it is based on in one plain sentence, in the glossary\'s words', () => {
+    for (const { task, option, name, facts } of recommendations) {
+      const { basis } = adviseFor(option, facts, { available: modelsByTaskType[task] })
+      const where = `${task} / ${option.label} / ${name}`
+      expect(basis, where).toMatch(new RegExp(`^Based on your answer "${option.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`))
+      expect(basis.split(/(?<=\.) (?=[A-Z])/).length, `${where}: ${basis}`).toBe(1)
+      // The answer is quoted as asked; the Dataset facts use the glossary's words.
+      expect(basis.slice(`Based on your answer "${option.label}"`.length), where).not.toMatch(/\bitems?\b|\brows?\b|documents/i)
     }
   })
 

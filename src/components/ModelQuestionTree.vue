@@ -48,7 +48,9 @@ watch(() => props.taskType, reset, { immediate: true })
 const apply = () => advice.value && emit('select', advice.value.modelType, advice.value.parameters)
 
 // The overview can arrive after the answer, and change what fits the Dataset.
-watch(() => JSON.stringify(advice.value), (now, before) => {
+// Only a change to what is applied re-applies it: a new basis sentence alone must
+// not reset settings the user has already edited.
+watch(() => (advice.value ? JSON.stringify([advice.value.modelType, advice.value.parameters]) : 'null'), (now, before) => {
   if (props.autoApply && advice.value && before !== 'null' && now !== before) apply()
 })
 
@@ -65,7 +67,7 @@ function choose(option: GuideOption) {
 </script>
 
 <template>
-  <div v-if="tree" class="vmlb-guide-tree">
+  <div v-if="tree" class="vmlb-guide-tree" role="group" aria-label="Help me choose a model">
     <div class="vmlb-guide-top">
       <p class="vmlb-guide-heading"><Icon name="spark" class="vmlb-guide-icon" /><span class="vmlb-guide-title">Help me choose a model</span></p>
       <button v-if="history.length || recommendation" type="button" class="vmlb-guide-restart" @click="reset">Start over</button>
@@ -85,7 +87,7 @@ function choose(option: GuideOption) {
       <p v-if="advice?.why" class="vmlb-guide-rec-desc">{{ advice.why }}</p>
       <p v-if="advice?.basis" class="vmlb-guide-rec-basis">{{ advice.basis }}</p>
       <p v-if="currentModelType === recommendation" class="vmlb-guide-rec-current">
-        <Icon name="check" />
+        <Icon name="check" class="vmlb-guide-rec-check" />
         {{ autoApply ? 'Applied — adjust below if needed' : 'Currently selected' }}
       </p>
       <button
@@ -145,12 +147,13 @@ function choose(option: GuideOption) {
 .vmlb-guide-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.625rem; }
 .vmlb-guide-option {
   display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; text-align: left;
-  border: 1px solid transparent; border-radius: var(--vmlb-radius-md);
+  border: 1px solid var(--vmlb-border); border-radius: var(--vmlb-radius-md);
   background: transparent; padding: 0.5rem 0.625rem; cursor: pointer;
   transition: border-color var(--vmlb-duration) var(--vmlb-ease),
     background-color var(--vmlb-duration) var(--vmlb-ease);
 }
-.vmlb-guide-option:hover { border-color: var(--vmlb-border); background: var(--vmlb-surface); }
+.vmlb-guide-option:hover { border-color: var(--vmlb-accent); background: var(--vmlb-surface); }
+.vmlb-guide-option:focus-visible { outline: 2px solid var(--vmlb-accent); outline-offset: 2px; }
 .vmlb-guide-option-text { display: flex; flex-direction: column; gap: 0.125rem; }
 .vmlb-guide-option-arrow { flex-shrink: 0; color: var(--vmlb-accent-strong); transition: transform var(--vmlb-duration) var(--vmlb-ease); }
 .vmlb-guide-option:hover .vmlb-guide-option-arrow { transform: translateX(2px); }
@@ -161,6 +164,7 @@ function choose(option: GuideOption) {
 .vmlb-guide-rec-name { font-family: var(--vmlb-font-display); font-size: var(--vmlb-font-size-lg); font-weight: 600; color: var(--vmlb-text); margin-top: 0.125rem; }
 .vmlb-guide-rec-desc { font-size: var(--vmlb-font-size-sm); color: var(--vmlb-text-muted); margin-top: 0.125rem; }
 .vmlb-guide-rec-basis { font-size: var(--vmlb-font-size-xs); color: var(--vmlb-text-muted); margin-top: 0.25rem; }
-.vmlb-guide-rec-current { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.5rem; font-size: var(--vmlb-font-size-xs); font-weight: 600; color: var(--vmlb-success); }
+.vmlb-guide-rec-current { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.5rem; font-size: var(--vmlb-font-size-xs); font-weight: 600; color: var(--vmlb-text); }
+.vmlb-guide-rec-check { color: var(--vmlb-success); }
 .vmlb-guide-use { margin-top: 0.5rem; }
 </style>
