@@ -3,6 +3,7 @@
 // what the server reports, never stored.
 
 import type { Id, LlmAgreement, LlmSuggestion } from '../types'
+import { count } from './annotationState'
 
 export type GuideStepKey = 'labels' | 'connect' | 'show' | 'try' | 'rest' | 'ready'
 
@@ -114,7 +115,10 @@ export function agreementLow(agreement: LlmAgreement | null): boolean {
 
 /** Try it's running count, in the server's own sample size and threshold:
  * how many are checked out of the sample, how many the student agreed with,
- * and what is left. Without the server's check there are no numbers to give. */
+ * and what is left. When the server says fewer text instances can still be
+ * checked than the sample needs, it says so instead (BAIGLE #267). Only the
+ * server's one answer is used, so the numbers always belong together; without
+ * it there are no numbers to give. */
 export function agreementLine(agreement: LlmAgreement | null): string {
   if (!agreement) return 'Each answer counts toward the check.'
   const { checked, agreed, min_sample: minSample } = agreement
@@ -123,6 +127,14 @@ export function agreementLine(agreement: LlmAgreement | null): string {
     ? (agreed ? ' You agreed with the AI on it.' : ' You picked a different label from the AI.')
     : checked ? ` You agreed with the AI on ${agreed} of them.` : ''
   const left = Math.max(minSample - checked, 0)
+  const { checkable } = agreement
+  if (left > 0 && typeof checkable === 'number' && checkable < left) {
+    const needed = checked ? `${left} more` : `${left}`
+    const few = checkable === 0
+      ? `No text instances are left to check, and the check needs ${needed}`
+      : `Only ${count(checkable, 'text instance')} ${checkable === 1 ? 'is' : 'are'} left to check, fewer than the ${needed} the check needs`
+    return `${progress}${agreedLine} ${few}, so label the rest one at a time.`
+  }
   if (left > 0) return `${progress}${agreedLine} ${left} more to check before it can label the rest.`
   const threshold = Math.round(agreement.threshold * 100)
   return `${progress}${agreedLine} You need to agree with it at least ${threshold}% of the time before it can label the rest.`

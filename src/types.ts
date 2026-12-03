@@ -378,6 +378,9 @@ export interface LlmAgreement {
   min_sample: number
   threshold: number
   unlocked: boolean
+  /** Pending, not held-back text instances that can still be checked.
+   * Older servers omit it. */
+  checkable?: number
 }
 
 export interface LlmEstimate {

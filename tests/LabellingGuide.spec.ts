@@ -1716,6 +1716,34 @@ describe('step 4, Try it', () => {
     wrapper.unmount()
   })
 
+  it('says when fewer text instances are left than the check needs, the same in the counter and the live region, with nothing stale between refreshes (BAIGLE #267)', async () => {
+    localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
+    const counter = (wrapper: Wrapper) => wrapper.find('.vmlb-guide-count')
+    const plain = '10 of 30 checked. You agreed with the AI on 8 of them. 20 more to check before it can label the rest.'
+    const shortfall = '11 of 30 checked. You agreed with the AI on 9 of them. Only 18 text instances are left to check, fewer than the 19 more the check needs, so label the rest one at a time.'
+    let answer: (value: unknown) => void = () => undefined
+    const getLlmAgreement = vi.fn()
+      .mockResolvedValueOnce(llmAgreement({ checked: 10, agreed: 8, rate: 0.8, checkable: 25 }))
+      // The refresh after the answer, held back until the test lets it through.
+      .mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const { wrapper } = await onTry({ getLlmAgreement })
+    expect(counter(wrapper).text()).toBe(plain)
+    expect(liveCount(wrapper).text()).toBe(plain)
+
+    await click(wrapper, 'Accept Criminal')
+    expect(getLlmAgreement.mock.calls.length).toBeGreaterThan(1)
+    // Answered, the agreement not yet refreshed: both still read the last answer whole.
+    expect(counter(wrapper).text()).toBe(plain)
+    expect(liveCount(wrapper).text()).toBe(plain)
+    expect(guide(wrapper).text()).not.toContain('left to check')
+
+    answer(llmAgreement({ checked: 11, agreed: 9, rate: 9 / 11, checkable: 18 }))
+    await flushPromises()
+    expect(counter(wrapper).text()).toBe(shortfall)
+    expect(liveCount(wrapper).text()).toBe(shortfall)
+    wrapper.unmount()
+  })
+
   it('moves to Do the rest once the check passes', async () => {
     localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
     const getLlmAgreement = vi.fn()
