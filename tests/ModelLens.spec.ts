@@ -36,14 +36,23 @@ describe('ModelQuestionTree', () => {
 
   it('moves focus to the next question, then to the recommendation, as each answer goes away', async () => {
     const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification' }, attachTo: document.body })
-    await answer(wrapper, 'Understanding how the model decides')
-    await nextTick()
-    expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-current-q').element)
+    try {
+      await answer(wrapper, 'Understanding how the model decides')
+      await nextTick()
+      expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-current-q').element)
 
-    await answer(wrapper, 'Rules a colleague can follow')
-    await nextTick()
-    expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-result').element)
-    wrapper.unmount()
+      await answer(wrapper, 'Rules a colleague can follow')
+      await nextTick()
+      expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-result').element)
+
+      // Start over goes away too, and focus lands on the first question.
+      await wrapper.find('.vmlb-guide-restart').trigger('click')
+      await nextTick()
+      expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-current-q').element)
+      expect(wrapper.find('.vmlb-guide-current-q').text()).toBe('What matters most to you?')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('walks a branch and emits the recommended model', async () => {
@@ -101,7 +110,7 @@ describe('ModelQuestionTree', () => {
     expect(wrapper.find('.vmlb-guide-rec-name').text()).toBe('Random Forest')
     expect(wrapper.emitted('select')?.[0]).toEqual(['random_forest', { class_weight: 'balanced' }])
     expect(wrapper.find('.vmlb-guide-rec-desc').text()).toBe(
-      'Recommended because this Dataset has only 400 text instances, which is too few for LegalBERT to learn from, '
+      'Recommended because this Dataset has only 400 text instances: LegalBERT learns best from many more, '
       + 'and Random Forest gets good results from fewer. '
       + 'Rare labels count for more, because some labels in this Dataset are much rarer than others.',
     )

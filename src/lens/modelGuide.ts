@@ -217,7 +217,7 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
       : forFewerDocuments
       ? recommended === 'legalbert_ner'
         ? `Recommended because this Dataset has only ${plural(facts.rowCount!, 'text instance', 'text instances')}, and ${label(forFewerDocuments)} is faster and lighter to train on a small set than ${label(recommended)}.`
-        : `Recommended because this Dataset has only ${plural(facts.rowCount!, 'text instance', 'text instances')}, which is too few for ${label(recommended)} to learn from, and ${label(forFewerDocuments)} gets good results from fewer.`
+        : `Recommended because this Dataset has only ${plural(facts.rowCount!, 'text instance', 'text instances')}: ${label(recommended)} learns best from many more, and ${label(forFewerDocuments)} gets good results from fewer.`
       : option.note ? `Recommended because ${lowerFirst(option.note)}` : '',
   ]
   // The settings the advice changes, before they are fitted to the schema and rules.

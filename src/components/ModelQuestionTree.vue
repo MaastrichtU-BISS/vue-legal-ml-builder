@@ -59,6 +59,12 @@ watch(() => (advice.value ? JSON.stringify([advice.value.modelType, advice.value
 const nextQuestion = ref<HTMLElement | null>(null)
 const result = ref<HTMLElement | null>(null)
 
+// Start over goes away once pressed, so focus moves to the first question.
+function restart() {
+  reset()
+  nextTick(() => nextQuestion.value?.focus())
+}
+
 function choose(option: GuideOption) {
   if (!currentNode.value) return
   history.value = [...history.value, { question: currentNode.value.question, answer: option.label, nodeId: currentNodeId.value }]
@@ -76,7 +82,7 @@ function choose(option: GuideOption) {
   <div v-if="tree" class="vmlb-guide-tree" role="group" aria-label="Help me choose a model">
     <div class="vmlb-guide-top">
       <p class="vmlb-guide-heading"><Icon name="spark" class="vmlb-guide-icon" /><span class="vmlb-guide-title">Help me choose a model</span></p>
-      <button v-if="history.length || recommendation" type="button" class="vmlb-guide-restart" @click="reset">Start over</button>
+      <button v-if="history.length || recommendation" type="button" class="vmlb-guide-restart" @click="restart">Start over</button>
     </div>
     <p class="vmlb-guide-subtitle">Answer a question or two and we pick a model for you.</p>
 

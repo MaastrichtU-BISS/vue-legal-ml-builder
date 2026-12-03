@@ -52,7 +52,7 @@ describe('adviseFor', () => {
     const advice = adviseFor(best, { rowCount: 300 })
     expect(advice.modelType).toBe('random_forest')
     expect(advice.why).toBe(
-      'Recommended because this Dataset has only 300 text instances, which is too few for LegalBERT to learn from, '
+      'Recommended because this Dataset has only 300 text instances: LegalBERT learns best from many more, '
       + 'and Random Forest gets good results from fewer.',
     )
     expect(adviseFor(best, { rowCount: 5000 }).modelType).toBe('legalbert')

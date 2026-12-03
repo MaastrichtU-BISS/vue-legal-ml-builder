@@ -267,6 +267,12 @@ function selectModelType(type: string, preset?: Record<string, unknown>) {
   }
 }
 
+// A card picks its Model with its default settings. The current Model's card does
+// nothing, so it cannot wipe the settings the guide applied with it.
+function pickCard(type: string) {
+  if (type !== modelType.value) selectModelType(type)
+}
+
 function toggleModelInfo(type: string) {
   expandedModelInfo.value = expandedModelInfo.value === type ? null : type
 }
@@ -375,9 +381,9 @@ async function createModel() {
             :tabindex="isUsable(type) ? 0 : -1"
             :aria-disabled="isUsable(type) ? undefined : 'true'"
             :aria-describedby="isUsable(type) ? undefined : `vmlb-why-${type}`"
-            @click="selectModelType(type)"
-            @keydown.enter.self="selectModelType(type)"
-            @keydown.space.self.prevent="selectModelType(type)"
+            @click="pickCard(type)"
+            @keydown.enter.self="pickCard(type)"
+            @keydown.space.self.prevent="pickCard(type)"
           >
             <div class="vmlb-model-card-head">
               <h3>{{ allModelInfo[type]?.label }}</h3>
