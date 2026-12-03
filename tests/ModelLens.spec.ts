@@ -63,6 +63,22 @@ describe('ModelQuestionTree', () => {
     expect(wrapper.text()).not.toContain('Bayes theorem')
   })
 
+  it('says what the recommendation is based on, and reads as a helper', async () => {
+    const wrapper = mount(ModelQuestionTree, {
+      props: { taskType: 'classification', currentModelType: 'naive_bayes', rowCount: 2500, labelCounts: { Granted: 1500, Refused: 1000 } },
+    })
+    expect(wrapper.find('.vmlb-guide-title').text()).toBe('Help me choose a model')
+    expect(wrapper.find('.vmlb-guide-subtitle').text()).toBe('Answer a question or two and we pick a model for you.')
+    expect(wrapper.findAll('.vmlb-guide-option-arrow').length).toBeGreaterThan(0)
+
+    await answer(wrapper, 'Quick results on a lot of documents')
+
+    expect(wrapper.find('.vmlb-guide-rec-basis').text()).toBe(
+      'Based on your answer "Quick results on a lot of documents", and on this Dataset\'s 2,500 text instances and 2 labels.',
+    )
+    expect(wrapper.find('.vmlb-guide-rec-current svg').exists()).toBe(true)
+  })
+
   it('fits the recommendation to the Dataset, applies it, and says why', async () => {
     const wrapper = mount(ModelQuestionTree, {
       props: { taskType: 'classification', autoApply: true, rowCount: 400, labelCounts: { Granted: 380, Refused: 20 } },

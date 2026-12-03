@@ -42,9 +42,10 @@ const CLASSIFICATION: DecisionTree = {
     },
     explain: {
       question: 'How would you like each result explained?',
+      help: 'BAIGLE does not yet show, for one text, why it got its label. These two models are the easiest to understand in general.',
       options: [
-        { label: 'As rules a colleague can follow', recommend: 'decision_tree', note: 'Each result follows a path of yes-or-no questions that you can read.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
-        { label: 'As how strongly the text points to each label', recommend: 'logistic_regression', note: 'Each result shows which words pushed it towards each label.' },
+        { label: 'As rules a colleague can follow', recommend: 'decision_tree', note: 'It decides with a short chain of yes-or-no questions that a colleague can follow.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
+        { label: 'As how strongly the text points to each label', recommend: 'logistic_regression', note: 'It is the easiest model to understand: it weighs how strongly words point to each label.' },
       ],
     },
   },
@@ -146,6 +147,9 @@ export interface GuideAdvice {
   modelType: string
   parameters: Record<string, unknown>
   why: string
+  /** One plain sentence on what the recommendation is based on: the answer, and
+   * the Dataset facts that are known. */
+  basis: string
 }
 
 /** Fewer documents than this are too few for a Model that has read a lot of text
@@ -163,6 +167,19 @@ export const IMBALANCE_RATIO = 3
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+
+/** What the advice rests on: the answer, and the size and labels of the Dataset when known. */
+function basisFor(option: GuideOption, facts: DatasetFacts): string {
+  const labelCount = Object.keys(facts.labelCounts ?? {}).length
+  const known = [
+    facts.rowCount !== undefined ? plural(facts.rowCount, 'text instance', 'text instances') : '',
+    labelCount > 0 ? plural(labelCount, 'label', 'labels') : '',
+  ].filter(Boolean)
+  const dataset = known.length ? `, and on this Dataset's ${known.join(' and ')}` : ''
+  return `Based on your answer "${option.label}"${dataset}.`
+}
 
 function imbalanced(labelCounts?: Record<string, number> | null): boolean {
   const counts = Object.values(labelCounts ?? {}).filter((n) => n > 0)
@@ -228,5 +245,5 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
   const parameters = Object.fromEntries(Object.keys({ ...advised, ...moved }).map((key) => [key, allSettings[key]]))
 
   if (clauses.length) reasons.push(`${upperFirst(clauses.join(', and '))}.`)
-  return { modelType, parameters, why: reasons.filter(Boolean).join(' ') }
+  return { modelType, parameters, why: reasons.filter(Boolean).join(' '), basis: basisFor(option, facts) }
 }

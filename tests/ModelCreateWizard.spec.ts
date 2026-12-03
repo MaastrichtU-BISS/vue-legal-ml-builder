@@ -65,6 +65,20 @@ describe('ModelCreateWizard', () => {
     expect(wrapper.findAll('.vmlb-model-card').length).toBeGreaterThan(1)
   })
 
+  it('marks the selected model card with a check and aria-pressed', async () => {
+    const adapter = createTestAdapter({ listDatasets: vi.fn().mockResolvedValue([dataset()]) })
+    const wrapper = mount(ModelCreateWizard, { props: { adapter, datasetId: 'ds-1' } })
+    await flushPromises()
+    await wrapper.find('.vmlb-show-models').trigger('click')
+
+    const selected = wrapper.find('.vmlb-model-card.vmlb-selected')
+    expect(selected.attributes('aria-pressed')).toBe('true')
+    expect(selected.find('.vmlb-badge svg').exists()).toBe(true)
+    const others = wrapper.findAll('.vmlb-model-card:not(.vmlb-selected)')
+    expect(others.length).toBeGreaterThan(0)
+    expect(others.every((c) => c.attributes('aria-pressed') === 'false')).toBe(true)
+  })
+
   it('keeps every model on show while the user compares them', async () => {
     const adapter = createTestAdapter({ listDatasets: vi.fn().mockResolvedValue([dataset()]) })
     const wrapper = mount(ModelCreateWizard, { props: { adapter, datasetId: 'ds-1' } })

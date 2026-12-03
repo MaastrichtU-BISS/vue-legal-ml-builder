@@ -371,6 +371,7 @@ async function createModel() {
             class="vmlb-model-card"
             :class="{ 'vmlb-selected': modelType === type, 'vmlb-unusable': !isUsable(type) }"
             role="button"
+            :aria-pressed="modelType === type ? 'true' : 'false'"
             :tabindex="isUsable(type) ? 0 : -1"
             :aria-disabled="isUsable(type) ? undefined : 'true'"
             :aria-describedby="isUsable(type) ? undefined : `vmlb-why-${type}`"
@@ -379,7 +380,7 @@ async function createModel() {
           >
             <div class="vmlb-model-card-head">
               <h3>{{ allModelInfo[type]?.label }}</h3>
-              <span v-if="modelType === type" class="vmlb-badge">Selected</span>
+              <span v-if="modelType === type" class="vmlb-badge vmlb-badge-selected"><Icon name="check" /> Selected</span>
             </div>
             <p class="vmlb-model-desc">{{ allModelInfo[type]?.shortDesc }}</p>
             <p v-if="unusableReason(type)" :id="`vmlb-why-${type}`" class="vmlb-model-why">{{ unusableReason(type) }}</p>
@@ -532,7 +533,8 @@ async function createModel() {
 .vmlb-model-why { margin: 0.5rem 0 0; font-size: var(--vmlb-font-size-sm); line-height: 1.45; color: var(--vmlb-text); }
 .vmlb-no-fit { margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: var(--vmlb-radius-md); border: 1px solid var(--vmlb-warning); background: var(--vmlb-warning-soft); color: var(--vmlb-text); }
 .vmlb-no-fit p { margin: 0.25rem 0; }
-.vmlb-model-card.vmlb-selected { border-color: var(--vmlb-accent); background: var(--vmlb-accent-soft); box-shadow: var(--vmlb-shadow-sm); }
+.vmlb-model-card.vmlb-selected { border-color: var(--vmlb-accent); background: var(--vmlb-accent-soft); box-shadow: 0 0 0 1px var(--vmlb-accent), var(--vmlb-shadow-sm); }
+.vmlb-badge-selected { display: inline-flex; align-items: center; gap: 0.25rem; }
 .vmlb-model-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
 .vmlb-model-card-head h3 { margin: 0; font-size: var(--vmlb-font-size-base); font-weight: 600; }
 .vmlb-model-desc { font-size: var(--vmlb-font-size-xs); color: var(--vmlb-text-muted); margin: 0.25rem 0 0.6rem; }

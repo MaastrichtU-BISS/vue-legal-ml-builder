@@ -14,7 +14,7 @@ describe('adviseFor', () => {
     expect(advice.modelType).toBe('decision_tree')
     expect(advice.parameters).toEqual({ max_depth: 5 })
     expect(advice.why).toBe(
-      'Recommended because each result follows a path of yes-or-no questions that you can read. '
+      'Recommended because it decides with a short chain of yes-or-no questions that a colleague can follow. '
       + 'Its tree stops after five questions, so each path stays short enough to follow.',
     )
   })
@@ -23,7 +23,7 @@ describe('adviseFor', () => {
     const advice = adviseFor(optionFor('classification', 'As rules a colleague can follow'), { labelCounts: { Granted: 90, Refused: 10 } })
     expect(advice.parameters).toEqual({ max_depth: 5, class_weight: 'balanced' })
     expect(advice.why).toBe(
-      'Recommended because each result follows a path of yes-or-no questions that you can read. '
+      'Recommended because it decides with a short chain of yes-or-no questions that a colleague can follow. '
       + 'Its tree stops after five questions, so each path stays short enough to follow, '
       + 'and rare labels count for more, because some labels in this Dataset are much rarer than others.',
     )
@@ -84,6 +84,46 @@ describe('adviseFor', () => {
     const best = optionFor('classification', 'The best results, even if training takes much longer')
     expect(adviseFor(best, { rowCount: 300 }).modelType).toBe('random_forest')
     expect(adviseFor(best, { rowCount: 300 }).why).toContain('gets good results from fewer')
+  })
+})
+
+describe('the explain notes', () => {
+  // BAIGLE shows no per-text explanation, so the notes must not promise one (#235).
+  it('describe what the student sees, not words behind each result', () => {
+    const explain = decisionTreeFor('classification')!.nodes.explain
+    for (const option of explain.options) {
+      expect(option.note).not.toMatch(/each result (shows|follows)|which words pushed/i)
+    }
+    expect(optionFor('classification', 'As how strongly the text points to each label').note)
+      .toBe('It is the easiest model to understand: it weighs how strongly words point to each label.')
+    expect(explain.help).toContain('does not yet show, for one text, why it got its label')
+  })
+
+  it('read well as the reason on the recommendation', () => {
+    expect(adviseFor(optionFor('classification', 'As how strongly the text points to each label')).why).toBe(
+      'Recommended because it is the easiest model to understand: it weighs how strongly words point to each label.',
+    )
+  })
+})
+
+describe('the basis of the advice', () => {
+  const option = () => optionFor('classification', 'As how strongly the text points to each label')
+
+  it('names the answer, the number of text instances and the number of labels', () => {
+    const advice = adviseFor(option(), { rowCount: 1200, labelCounts: { Granted: 500, Refused: 400, Partly: 300 } })
+    expect(advice.basis).toBe(
+      'Based on your answer "As how strongly the text points to each label", and on this Dataset\'s 1,200 text instances and 3 labels.',
+    )
+  })
+
+  it('leaves out the labels when they are not known', () => {
+    expect(adviseFor(option(), { rowCount: 1, labelCounts: {} }).basis).toBe(
+      'Based on your answer "As how strongly the text points to each label", and on this Dataset\'s 1 text instance.',
+    )
+  })
+
+  it('names only the answer when nothing is known about the Dataset', () => {
+    expect(adviseFor(option()).basis).toBe('Based on your answer "As how strongly the text points to each label".')
   })
 })
 
