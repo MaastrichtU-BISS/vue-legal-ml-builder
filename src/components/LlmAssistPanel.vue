@@ -107,6 +107,8 @@ async function batchIds(): Promise<Id[]> {
 /** The base URL the key in the form was sent to by Save. A kept key must not
  * then go to another address the user switches to (BAIGLE #263). */
 let keySentTo: string | null = null
+/** The provider refused the model just saved: marked until it is edited. */
+const modelRefused = ref(false)
 
 /** The key is read from the form when sent. It leaves the form once saved,
  * when the provider rejects it, or when the Base URL changes after a Save;
@@ -125,7 +127,8 @@ async function onSaveKey(event: Event) {
   if (!error.value || errorCode.value === 'key_rejected') keySentTo = null
   if (!error.value) form.reset()
   else if (errorCode.value === 'key_rejected') (form.elements.namedItem('api_key') as HTMLInputElement).value = ''
-  else if (errorCode.value === 'model_unknown') (form.elements.namedItem('model') as HTMLInputElement).focus()
+  modelRefused.value = !!error.value && errorCode.value === 'model_unknown'
+  if (modelRefused.value) (form.elements.namedItem('model') as HTMLInputElement).focus()
 }
 
 /** A key Save sent to one base URL is pasted again for another, never sent on. */
@@ -173,7 +176,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
 <template>
   <section class="vmlb-llm" :class="embedded ? 'vmlb-llm-embedded' : 'vmlb-card'" aria-label="LLM suggestions">
     <h2 v-if="!embedded" class="vmlb-llm-title">LLM suggestions</h2>
-    <div v-if="error" class="vmlb-alert-error"><Icon name="alert" /> {{ error }}</div>
+    <div v-if="error" class="vmlb-alert-error" role="alert"><Icon name="alert" /> {{ error }}</div>
     <p v-if="notice" class="vmlb-muted" role="status">{{ notice }}</p>
 
     <template v-if="status">
@@ -331,7 +334,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-model">Model</label>
-            <input id="vmlb-llm-model" name="model" type="text" required :aria-invalid="errorCode === 'model_unknown' ? 'true' : undefined" />
+            <input id="vmlb-llm-model" name="model" type="text" required :aria-invalid="modelRefused ? 'true' : undefined" @input="modelRefused = false" />
           </div>
           <div class="vmlb-field">
             <label for="vmlb-llm-api-key">API key</label>

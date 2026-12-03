@@ -927,14 +927,20 @@ describe('step 2, Connect AI: the key', () => {
     expect(select.find('option[value=""]').text()).toBe('Choose a model')
     expect(select.find('option[value=""]').attributes('disabled')).toBeDefined()
     expect((select.element as HTMLSelectElement).value).toBe('')
-    expect(select.attributes('aria-invalid')).toBeUndefined()
+    expect(select.attributes('aria-invalid')).toBe('true')
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
     expect(document.activeElement).toBe(select.element)
     expect(alerts(wrapper)).toEqual(['OpenRouter doesn\'t list the model “anthropic/claude-haiku-5.5”. Choose one from its list or check the name.'])
 
     // A second Save sends no model the student didn't choose.
+    ;(document.activeElement as HTMLElement | null)?.blur()
     await submitKey(wrapper)
+    await flushPromises()
     expect(saveLlmKey).toHaveBeenCalledTimes(1)
-    expect(alerts(wrapper)).toEqual(['Fill in the provider, the model and your key.'])
+    expect(alerts(wrapper)).toEqual(['Choose a model.'])
+    expect(select.attributes('aria-invalid')).toBe('true')
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
+    expect(document.activeElement).toBe(select.element)
 
     await select.setValue('anthropic/claude-haiku-6')
     expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['anthropic/claude-haiku-6'])
@@ -987,6 +993,15 @@ describe('step 2, Connect AI: the key', () => {
     expect(alerts(wrapper)).toEqual([])
     expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
 
+    // Only the model is missing: the message and the mark are about the model.
+    await submitKey(wrapper)
+    expect(alerts(wrapper)).toEqual(['Choose a model.'])
+    expect(model().attributes('aria-invalid')).toBe('true')
+    expect(guide(wrapper).find('input[type="password"]').attributes('aria-invalid')).toBeUndefined()
+
+    // A missing key is the key's message again.
+    await model().setValue('openai/gpt-5-mini')
+    await guide(wrapper).find('input[type="password"]').setValue('')
     await submitKey(wrapper)
     expect(alerts(wrapper)).toEqual(['Fill in the provider, the model and your key.'])
     expect(model().attributes('aria-invalid')).toBeUndefined()

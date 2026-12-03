@@ -200,6 +200,10 @@ describe('LLM assistance: status and own key', () => {
     expect((wrapper.find('input[name="api_key"]').element as HTMLInputElement).value).toBe('sk-secret')
     expect(document.activeElement).toBe(wrapper.find('input[name="model"]').element)
     expect(wrapper.find('input[name="model"]').attributes('aria-invalid')).toBe('true')
+    expect(panel(wrapper).find('[role="alert"]').text()).toContain('gpt-x')
+    // Editing the model drops its invalid mark.
+    await wrapper.find('input[name="model"]').setValue('gpt-y')
+    expect(wrapper.find('input[name="model"]').attributes('aria-invalid')).toBeUndefined()
     wrapper.unmount()
   })
 

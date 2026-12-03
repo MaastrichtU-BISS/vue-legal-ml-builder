@@ -68,8 +68,9 @@ tagged `vX.Y.Z`.
   provider rejects it. A model the provider doesn't list keeps the key and
   puts focus on the model, marked invalid; Connect AI lists the provider's
   models again and, when the refused model isn't among them, leaves the model
-  to choose rather than picking one. A refused address or a key with a stray
-  character keeps the key too, with focus on the field to fix. A key Save sent
+  to choose rather than picking one, and Save then asks to choose a model. In
+  Connect AI a refused address or a key with a stray character keeps the key
+  too, with focus on the field to fix. A key Save sent
   to one address is cleared, not sent on, when the student switches provider
   or address in Connect AI, or changes the Base URL in the LLM panel.
 - **Only the newest progress read is shown** (BAIGLE #267). Two quick answers

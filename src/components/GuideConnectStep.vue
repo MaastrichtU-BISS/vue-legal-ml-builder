@@ -70,8 +70,9 @@ const keyError = ref<string | null>(null)
 const modelRefused = ref(false)
 /** The model the provider refused, while its refusal is shown. */
 const refusedModel = ref<string | null>(null)
-/** The model is marked invalid only while it is still the one refused. */
-const modelInvalid = computed(() => modelRefused.value && model.value.trim() === refusedModel.value)
+/** The model is marked invalid while it is still the one refused, or while
+ * none is chosen after a refusal about the model. */
+const modelInvalid = computed(() => modelRefused.value && (!model.value.trim() || model.value.trim() === refusedModel.value))
 /** Shows a message under the form, or clears it with null. */
 function showError(message: string | null, aboutModel = false) {
   keyError.value = message
@@ -249,7 +250,12 @@ async function onSaveKey() {
     if (running) await running
     const key: LlmKeyInput = { base_url: baseUrl.value, model: model.value.trim(), api_key: apiKey.value.trim() }
     if (!key.base_url || !key.model || !key.api_key) {
-      showError('Fill in the provider, the model and your key.')
+      // Only the model missing (none chosen after a refused one): say so and
+      // put focus there, not on the key the student already pasted.
+      if (key.base_url && key.api_key) {
+        showError('Choose a model.', true)
+        focus = modelInput
+      } else showError('Fill in the provider, the model and your key.')
       return
     }
     lookup++
