@@ -33,7 +33,7 @@ const CLASSIFICATION: DecisionTree = {
       question: 'What matters most to you?',
       help: 'There is no wrong answer. You can change the model before you train it.',
       options: [
-        { label: 'Being able to explain each result', next: 'explain' },
+        { label: 'Understanding how the model decides', next: 'explain' },
         { label: 'Getting as many results right as possible', recommend: 'random_forest', note: 'It combines many simple rules, which tends to get more results right.', settings: { parameters: { n_estimators: 200 }, why: 'it combines 200 sets of rules rather than 100, which takes longer but tends to get more right' } },
         { label: 'Quick results on a lot of documents', recommend: 'naive_bayes', note: 'It learns from thousands of documents in seconds.' },
         { label: 'Telling apart documents that use similar words', recommend: 'svm', note: 'It draws a sharp line between labels that look alike.' },
@@ -41,10 +41,11 @@ const CLASSIFICATION: DecisionTree = {
       ],
     },
     explain: {
-      question: 'How would you like each result explained?',
+      question: 'Which way of deciding is easier for you to follow?',
+      help: 'This app does not yet show, for one text, why it got its label. These two models are the easiest to understand in general.',
       options: [
-        { label: 'As rules a colleague can follow', recommend: 'decision_tree', note: 'Each result follows a path of yes-or-no questions that you can read.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
-        { label: 'As how strongly the text points to each label', recommend: 'logistic_regression', note: 'Each result shows which words pushed it towards each label.' },
+        { label: 'Rules a colleague can follow', recommend: 'decision_tree', note: 'It decides with a short chain of yes-or-no questions that a colleague can follow.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
+        { label: 'How strongly the words point to each label', recommend: 'logistic_regression', note: 'It is the easiest model to understand: it weighs how strongly words point to each label.' },
       ],
     },
   },
@@ -146,6 +147,9 @@ export interface GuideAdvice {
   modelType: string
   parameters: Record<string, unknown>
   why: string
+  /** One plain sentence on what the recommendation is based on: the answer, and
+   * only the Dataset facts that changed it. */
+  basis: string
 }
 
 /** Fewer documents than this are too few for a Model that has read a lot of text
@@ -163,6 +167,20 @@ export const IMBALANCE_RATIO = 3
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+
+/** What the advice rests on: the answer, and only the Dataset facts that changed
+ * it — its size when it was too small for the Model the answer leads to, and its
+ * labels when some are much rarer than others and the settings make up for it. */
+function basisFor(option: GuideOption, tooSmall: number | undefined, rareLabels: boolean): string {
+  const known = [
+    tooSmall !== undefined ? `this Dataset's ${plural(tooSmall, 'text instance', 'text instances')}` : '',
+    rareLabels ? `${tooSmall !== undefined ? 'its' : "this Dataset's"} labels, some much rarer than others` : '',
+  ].filter(Boolean)
+  const dataset = known.length ? `, and on ${known.join(' and ')}` : ''
+  return `Based on your answer "${option.label}"${dataset}.`
+}
 
 function imbalanced(labelCounts?: Record<string, number> | null): boolean {
   const counts = Object.values(labelCounts ?? {}).filter((n) => n > 0)
@@ -198,8 +216,8 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
       ? `${label(recommended)} is not offered for this Dataset, so ${label(forFewerDocuments)} is recommended instead.`
       : forFewerDocuments
       ? recommended === 'legalbert_ner'
-        ? `Recommended because this Dataset has only ${facts.rowCount!.toLocaleString('en-GB')} documents, and ${label(forFewerDocuments)} is faster and lighter to train on a small set than ${label(recommended)}.`
-        : `Recommended because this Dataset has only ${facts.rowCount!.toLocaleString('en-GB')} documents, which is too few for ${label(recommended)} to learn from, and ${label(forFewerDocuments)} gets good results from fewer.`
+        ? `Recommended because this Dataset has only ${plural(facts.rowCount!, 'text instance', 'text instances')}, and ${label(forFewerDocuments)} is faster and lighter to train on a small set than ${label(recommended)}.`
+        : `Recommended because this Dataset has only ${plural(facts.rowCount!, 'text instance', 'text instances')}: ${label(recommended)} learns best from many more, and ${label(forFewerDocuments)} gets good results from fewer.`
       : option.note ? `Recommended because ${lowerFirst(option.note)}` : '',
   ]
   // The settings the advice changes, before they are fitted to the schema and rules.
@@ -211,7 +229,8 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
     Object.assign(advised, settings.parameters)
     clauses.push(settings.why)
   }
-  if (imbalanced(facts.labelCounts) && offers('class_weight')) {
+  const rareLabels = imbalanced(facts.labelCounts) && offers('class_weight')
+  if (rareLabels) {
     advised.class_weight = 'balanced'
     clauses.push('rare labels count for more, because some labels in this Dataset are much rarer than others')
   }
@@ -228,5 +247,5 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
   const parameters = Object.fromEntries(Object.keys({ ...advised, ...moved }).map((key) => [key, allSettings[key]]))
 
   if (clauses.length) reasons.push(`${upperFirst(clauses.join(', and '))}.`)
-  return { modelType, parameters, why: reasons.filter(Boolean).join(' ') }
+  return { modelType, parameters, why: reasons.filter(Boolean).join(' '), basis: basisFor(option, forFewerDocuments && !notOffered ? facts.rowCount : undefined, rareLabels) }
 }
