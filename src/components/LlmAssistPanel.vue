@@ -217,7 +217,7 @@ watch([status, agreement], ([nextStatus, nextAgreement]) => emit('state', { stat
         </p>
         <p v-else class="vmlb-muted">Accept or correct suggestions, or label their text instances yourself, to see whether the AI labels the way you would.</p>
         <p class="vmlb-muted">
-          Bulk accept unlocks at {{ agreement.min_sample }} checked text instances with at least {{ percent(agreement.threshold) }} agreement.
+          Bulk accept unlocks at {{ count(agreement.min_sample, 'checked text instance') }} with at least {{ percent(agreement.threshold) }} agreement.
           A new prompt or model starts the check again.
         </p>
         <button class="vmlb-btn-secondary" :disabled="isBusy || !agreement.unlocked" @click="onBulkAccept">Accept all waiting suggestions</button>

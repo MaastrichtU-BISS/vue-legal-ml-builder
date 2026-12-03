@@ -39,7 +39,8 @@ watch(
   { immediate: true },
 )
 
-const percent = (share: number) => `${Math.round(share * 100)}%`
+/** Rounded down, so a rate just under the threshold never reads as the threshold itself. */
+const percent = (share: number) => `${Math.floor(share * 100 + 1e-9)}%`
 
 function save() {
   const filled = Object.entries(draft.value)

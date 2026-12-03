@@ -301,6 +301,19 @@ describe('Try it: the agreement check', () => {
     expect(agreementLine(null)).toBe('Each answer counts toward the check.')
   })
 
+  it('says the check cannot finish when fewer text instances are left than it needs (BAIGLE #248)', () => {
+    const agreement = llmAgreement({ checked: 12, agreed: 10, rate: 10 / 12 })
+    expect(agreementLine(agreement, 5)).toBe(
+      '12 of 30 checked. You agreed with the AI on 10 of them. Only 5 text instances are left, fewer than the check needs, so label them yourself one at a time.',
+    )
+    expect(agreementLine(agreement, 1)).toBe(
+      '12 of 30 checked. You agreed with the AI on 10 of them. Only 1 text instance is left, fewer than the check needs, so label it yourself one at a time.',
+    )
+    // Enough left, or unknown: the usual count.
+    expect(agreementLine(agreement, 18)).toBe('12 of 30 checked. You agreed with the AI on 10 of them. 18 more to check before it can label the rest.')
+    expect(agreementLine(agreement, null)).toBe('12 of 30 checked. You agreed with the AI on 10 of them. 18 more to check before it can label the rest.')
+  })
+
   it('reads one checked answer in the singular (BAIGLE #248)', () => {
     expect(agreementLine(llmAgreement({ checked: 1, agreed: 1, rate: 1 }))).toBe(
       '1 of 30 checked. You agreed with the AI on it. 29 more to check before it can label the rest.',

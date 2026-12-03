@@ -579,7 +579,7 @@ const liveCount = computed(() => {
 const liveLine = computed(() => {
   if (showing.value !== 'ready') return ''
   if (step.value === 'show') return `${targets.value.total} of ${SHOW_TOTAL} examples labelled.`
-  if (trying.value) return agreementLine(check.value)
+  if (trying.value) return agreementLine(check.value, pending.value)
   if (step.value === 'rest') {
     const job = llm.job.value
     if (job?.status === 'queued' || job?.status === 'running') return jobLine.value
@@ -1305,7 +1305,7 @@ watch([stepView, showing], async ([next, state]) => {
           <template v-else-if="step === 'try'">
             <p class="vmlb-guide-text">
               See whether the AI labels the way you would. For each text instance, accept the AI's label if you agree,
-              or pick your own.<template v-if="check && check.checked < check.min_sample"> Once {{ count(check.min_sample, 'text instance') }} are checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.</template>
+              or pick your own.<template v-if="check && check.checked < check.min_sample"> Once {{ count(check.min_sample, 'text instance') }} {{ check.min_sample === 1 ? 'is' : 'are' }} checked and you agree often enough, the AI can label the rest. Until then, or with fewer left, you label one text instance at a time.</template>
             </p>
             <p class="vmlb-guide-why">
               Why: once you agree with the AI often enough, it can label the rest for you, and you only need to check its work.
@@ -1348,6 +1348,7 @@ watch([stepView, showing], async ([next, state]) => {
       :suggestion="trySuggestion"
       :failure="tryFailure"
       :agreement="check"
+      :pending="pending"
       :busy="!!busy"
       @accept="answer($event.id)"
       @correct="answer($event.suggestion.id, $event.label)"

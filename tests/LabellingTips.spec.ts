@@ -23,6 +23,8 @@ describe('LabellingTips', () => {
     expect(text).toContain(`label at least ${SHOW_PER_LABEL} text instances of each label, and ${SHOW_TOTAL} in total (fewer if your Dataset has fewer left)`)
     expect(text).toContain(`Aim for about ${READY_WARN_BELOW} of each label`)
     expect(text).toContain('Read the whole text before you choose a label.')
+    expect(text).toContain('In Label with AI help, label at least')
+    expect(text).toContain('Follow your label descriptions, and label the same way every time.')
     expect(text).toContain('come back later, rather than guess')
     expect(text).toContain('Review labels')
     wrapper.unmount()
@@ -35,6 +37,8 @@ describe('LabellingTips', () => {
     expect(text).toContain(`Aim for about ${READY_WARN_BELOW} of each label`)
     expect(text).toContain('mark every part that fits a label, not only the first')
     expect(text).not.toContain('Read the whole text before you choose a label.')
+    expect(text).toContain('Decide what each label covers, and label the same way every time.')
+    expect(text).not.toContain('Follow your label descriptions')
     wrapper.unmount()
   })
 
