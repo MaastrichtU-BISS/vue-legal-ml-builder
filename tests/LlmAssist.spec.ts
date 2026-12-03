@@ -712,7 +712,7 @@ describe('LLM assistance: labelling many items at once', () => {
 
     await click(wrapper, 'Estimate the cost')
     await click(wrapper, 'Start labelling 3 text instances')
-    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'])
+    expect(startLlmAnnotation).toHaveBeenCalledWith('ds-1', ['t1', 't2', 't3'], undefined)
     expect(getLlmJob).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(3000)

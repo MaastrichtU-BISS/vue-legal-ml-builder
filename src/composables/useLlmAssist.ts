@@ -336,10 +336,13 @@ export function useLlmAssist(adapter: MLAdapter, pollIntervalMs = 3000) {
     jobLoop.start()
   }
 
-  /** Starts the job on the items it estimated, then follows it on the worker. */
-  function startJob(datasetId: Id) {
+  /** Starts the job on the items it estimated, then follows it on the worker.
+   * `queuePrefix`: the next items in queue order the estimate took its items
+   * from, before those the AI already answered were dropped; the server
+   * refuses with `queue_changed` when they are no longer the next ones. */
+  function startJob(datasetId: Id, options: { queuePrefix?: Id[] } = {}) {
     return run(datasetId, async () => {
-      const { job_id: id, estimate: confirmed } = await adapter.startLlmAnnotation!(datasetId, estimatedIds)
+      const { job_id: id, estimate: confirmed } = await adapter.startLlmAnnotation!(datasetId, estimatedIds, options.queuePrefix)
       estimate.value = null
       jobId.value = id
       job.value = { status: 'queued', total: confirmed.tasks, done: 0 }
