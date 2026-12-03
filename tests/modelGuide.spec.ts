@@ -10,7 +10,7 @@ const optionFor = (task: string, label: string): GuideOption =>
 
 describe('adviseFor', () => {
   it('carries the settings an answer comes with, and says why', () => {
-    const advice = adviseFor(optionFor('classification', 'As rules a colleague can follow'))
+    const advice = adviseFor(optionFor('classification', 'Rules a colleague can follow'))
     expect(advice.modelType).toBe('decision_tree')
     expect(advice.parameters).toEqual({ max_depth: 5 })
     expect(advice.why).toBe(
@@ -20,7 +20,7 @@ describe('adviseFor', () => {
   })
 
   it('weights rare labels up when some labels are much rarer than others', () => {
-    const advice = adviseFor(optionFor('classification', 'As rules a colleague can follow'), { labelCounts: { Granted: 90, Refused: 10 } })
+    const advice = adviseFor(optionFor('classification', 'Rules a colleague can follow'), { labelCounts: { Granted: 90, Refused: 10 } })
     expect(advice.parameters).toEqual({ max_depth: 5, class_weight: 'balanced' })
     expect(advice.why).toBe(
       'Recommended because it decides with a short chain of yes-or-no questions that a colleague can follow. '
@@ -94,7 +94,7 @@ describe('the explain notes', () => {
     for (const option of explain.options) {
       expect(option.note).not.toMatch(/each result (shows|follows)|which words pushed/i)
     }
-    expect(optionFor('classification', 'As how strongly the text points to each label').note)
+    expect(optionFor('classification', 'How strongly the words point to each label').note)
       .toBe('It is the easiest model to understand: it weighs how strongly words point to each label.')
     expect(explain.help).toContain('does not yet show, for one text, why it got its label')
     // Nor do the question and the answer that lead there, and the package names no host.
@@ -105,32 +105,38 @@ describe('the explain notes', () => {
   })
 
   it('read well as the reason on the recommendation', () => {
-    expect(adviseFor(optionFor('classification', 'As how strongly the text points to each label')).why).toBe(
+    expect(adviseFor(optionFor('classification', 'How strongly the words point to each label')).why).toBe(
       'Recommended because it is the easiest model to understand: it weighs how strongly words point to each label.',
     )
   })
 })
 
 describe('the basis of the advice', () => {
-  const option = () => optionFor('classification', 'As how strongly the text points to each label')
+  const option = () => optionFor('classification', 'How strongly the words point to each label')
 
   it('names only the answer when the Dataset facts did not change the advice', () => {
     // Logistic Regression needs no minimum size, and even labels change no setting.
     const advice = adviseFor(option(), { rowCount: 1200, labelCounts: { Granted: 500, Refused: 400, Partly: 300 } })
-    expect(advice.basis).toBe('Based on your answer "As how strongly the text points to each label".')
+    expect(advice.basis).toBe('Based on your answer "How strongly the words point to each label".')
   })
 
-  it('names the size when the recommended Model needs many text instances', () => {
+  it('names the size only when it was too small for the Model the answer leads to', () => {
     const best = optionFor('classification', 'The best results, even if training takes much longer')
     expect(adviseFor(best, { rowCount: 300 }).basis).toBe(
       'Based on your answer "The best results, even if training takes much longer", and on this Dataset\'s 300 text instances.',
     )
     expect(adviseFor(best, { rowCount: 1 }).basis).toContain('this Dataset\'s 1 text instance.')
+    // Large enough: the size changed nothing.
+    expect(adviseFor(best, { rowCount: 5000 }).basis).toBe('Based on your answer "The best results, even if training takes much longer".')
+    // Not offered: availability decided it, not the size.
+    const notOffered = adviseFor(best, { rowCount: 5000 }, { available: ['random_forest', 'logistic_regression'] })
+    expect(notOffered.why).toContain('is not offered for this Dataset')
+    expect(notOffered.basis).toBe('Based on your answer "The best results, even if training takes much longer".')
   })
 
   it('names the labels when some are much rarer and the settings make up for it', () => {
     expect(adviseFor(option(), { labelCounts: { Granted: 90, Refused: 10 } }).basis).toBe(
-      'Based on your answer "As how strongly the text points to each label", and on its labels, some much rarer than others.',
+      'Based on your answer "How strongly the words point to each label", and on this Dataset\'s labels, some much rarer than others.',
     )
     const best = optionFor('classification', 'The best results, even if training takes much longer')
     expect(adviseFor(best, { rowCount: 400, labelCounts: { Granted: 380, Refused: 20 } }).basis).toBe(
@@ -140,7 +146,7 @@ describe('the basis of the advice', () => {
   })
 
   it('names only the answer when nothing is known about the Dataset', () => {
-    expect(adviseFor(option()).basis).toBe('Based on your answer "As how strongly the text points to each label".')
+    expect(adviseFor(option()).basis).toBe('Based on your answer "How strongly the words point to each label".')
   })
 })
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { allModelInfo } from './modelCatalogData'
 import Icon from './shared/Icon.vue'
 import { adviseFor, decisionTreeFor } from '../lens/modelGuide'
@@ -54,15 +54,21 @@ watch(() => (advice.value ? JSON.stringify([advice.value.modelType, advice.value
   if (props.autoApply && advice.value && before !== 'null' && now !== before) apply()
 })
 
+// The answer button goes away once chosen, so focus moves to what replaces it:
+// the next question, or the recommendation.
+const nextQuestion = ref<HTMLElement | null>(null)
+const result = ref<HTMLElement | null>(null)
+
 function choose(option: GuideOption) {
   if (!currentNode.value) return
   history.value = [...history.value, { question: currentNode.value.question, answer: option.label, nodeId: currentNodeId.value }]
   if (option.recommend) {
     answered.value = option
     if (props.autoApply) apply()
-    return
+  } else if (option.next) {
+    currentNodeId.value = option.next
   }
-  if (option.next) currentNodeId.value = option.next
+  nextTick(() => (option.recommend ? result.value : nextQuestion.value)?.focus())
 }
 </script>
 
@@ -81,7 +87,7 @@ function choose(option: GuideOption) {
       </li>
     </ol>
 
-    <div v-if="recommendedInfo" class="vmlb-guide-result">
+    <div v-if="recommendedInfo" ref="result" class="vmlb-guide-result" tabindex="-1">
       <p class="vmlb-guide-rec-label">Recommended model</p>
       <p class="vmlb-guide-rec-name">{{ recommendedInfo.label }}</p>
       <p v-if="advice?.why" class="vmlb-guide-rec-desc">{{ advice.why }}</p>
@@ -101,7 +107,7 @@ function choose(option: GuideOption) {
     </div>
 
     <div v-else-if="currentNode" class="vmlb-guide-question">
-      <p class="vmlb-guide-current-q">{{ currentNode.question }}</p>
+      <p ref="nextQuestion" class="vmlb-guide-current-q" tabindex="-1">{{ currentNode.question }}</p>
       <p v-if="currentNode.help" class="vmlb-guide-help">{{ currentNode.help }}</p>
       <div class="vmlb-guide-options">
         <button
@@ -159,6 +165,8 @@ function choose(option: GuideOption) {
 .vmlb-guide-option:hover .vmlb-guide-option-arrow { transform: translateX(2px); }
 .vmlb-guide-option-label { font-size: var(--vmlb-font-size-sm); font-weight: 500; color: var(--vmlb-text); }
 .vmlb-guide-option-note { font-size: var(--vmlb-font-size-2xs); color: var(--vmlb-text-muted); }
+.vmlb-guide-result:focus, .vmlb-guide-current-q:focus { outline: none; }
+.vmlb-guide-result:focus-visible, .vmlb-guide-current-q:focus-visible { outline: 2px solid var(--vmlb-accent); outline-offset: 2px; }
 .vmlb-guide-result { margin-top: 0.75rem; border-top: 1px solid var(--vmlb-border); padding-top: 0.75rem; }
 .vmlb-guide-rec-label { margin: 0; font-size: var(--vmlb-font-size-2xs); font-weight: 600; text-transform: var(--vmlb-label-case); letter-spacing: var(--vmlb-label-tracking); color: var(--vmlb-text-muted); }
 .vmlb-guide-rec-name { font-family: var(--vmlb-font-display); font-size: var(--vmlb-font-size-lg); font-weight: 600; color: var(--vmlb-text); margin-top: 0.125rem; }

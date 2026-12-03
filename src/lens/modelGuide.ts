@@ -44,8 +44,8 @@ const CLASSIFICATION: DecisionTree = {
       question: 'Which way of deciding is easier for you to follow?',
       help: 'This app does not yet show, for one text, why it got its label. These two models are the easiest to understand in general.',
       options: [
-        { label: 'As rules a colleague can follow', recommend: 'decision_tree', note: 'It decides with a short chain of yes-or-no questions that a colleague can follow.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
-        { label: 'As how strongly the text points to each label', recommend: 'logistic_regression', note: 'It is the easiest model to understand: it weighs how strongly words point to each label.' },
+        { label: 'Rules a colleague can follow', recommend: 'decision_tree', note: 'It decides with a short chain of yes-or-no questions that a colleague can follow.', settings: { parameters: { max_depth: 5 }, why: 'its tree stops after five questions, so each path stays short enough to follow' } },
+        { label: 'How strongly the words point to each label', recommend: 'logistic_regression', note: 'It is the easiest model to understand: it weighs how strongly words point to each label.' },
       ],
     },
   },
@@ -148,7 +148,7 @@ export interface GuideAdvice {
   parameters: Record<string, unknown>
   why: string
   /** One plain sentence on what the recommendation is based on: the answer, and
-   * the Dataset facts that are known. */
+   * only the Dataset facts that changed it. */
   basis: string
 }
 
@@ -170,13 +170,13 @@ const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
-/** What the advice rests on: the answer, and only the Dataset facts that bore on
- * it — its size when the recommended Model needs many text instances, and its
+/** What the advice rests on: the answer, and only the Dataset facts that changed
+ * it — its size when it was too small for the Model the answer leads to, and its
  * labels when some are much rarer than others and the settings make up for it. */
-function basisFor(option: GuideOption, sizeMattered: number | undefined, rareLabels: boolean): string {
+function basisFor(option: GuideOption, tooSmall: number | undefined, rareLabels: boolean): string {
   const known = [
-    sizeMattered !== undefined ? `this Dataset's ${plural(sizeMattered, 'text instance', 'text instances')}` : '',
-    rareLabels ? 'its labels, some much rarer than others' : '',
+    tooSmall !== undefined ? `this Dataset's ${plural(tooSmall, 'text instance', 'text instances')}` : '',
+    rareLabels ? `${tooSmall !== undefined ? 'its' : "this Dataset's"} labels, some much rarer than others` : '',
   ].filter(Boolean)
   const dataset = known.length ? `, and on ${known.join(' and ')}` : ''
   return `Based on your answer "${option.label}"${dataset}.`
@@ -247,5 +247,5 @@ export function adviseFor(option: GuideOption, facts: DatasetFacts = {}, context
   const parameters = Object.fromEntries(Object.keys({ ...advised, ...moved }).map((key) => [key, allSettings[key]]))
 
   if (clauses.length) reasons.push(`${upperFirst(clauses.join(', and '))}.`)
-  return { modelType, parameters, why: reasons.filter(Boolean).join(' '), basis: basisFor(option, FALLBACKS[recommended] ? facts.rowCount : undefined, rareLabels) }
+  return { modelType, parameters, why: reasons.filter(Boolean).join(' '), basis: basisFor(option, forFewerDocuments && !notOffered ? facts.rowCount : undefined, rareLabels) }
 }

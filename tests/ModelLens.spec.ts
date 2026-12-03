@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import ModelLens from '../src/components/shared/ModelLens.vue'
 import ModelQuestionTree from '../src/components/ModelQuestionTree.vue'
 
@@ -33,12 +34,24 @@ describe('ModelQuestionTree', () => {
   const answer = async (wrapper: ReturnType<typeof mount>, text: string) =>
     wrapper.findAll('button.vmlb-guide-option').find((b) => b.text().includes(text))!.trigger('click')
 
+  it('moves focus to the next question, then to the recommendation, as each answer goes away', async () => {
+    const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification' }, attachTo: document.body })
+    await answer(wrapper, 'Understanding how the model decides')
+    await nextTick()
+    expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-current-q').element)
+
+    await answer(wrapper, 'Rules a colleague can follow')
+    await nextTick()
+    expect(document.activeElement).toBe(wrapper.find('.vmlb-guide-result').element)
+    wrapper.unmount()
+  })
+
   it('walks a branch and emits the recommended model', async () => {
     const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification' } })
     expect(wrapper.text()).toContain('What matters most to you?')
 
     await answer(wrapper, 'Understanding how the model decides')
-    await answer(wrapper, 'As rules a colleague can follow')
+    await answer(wrapper, 'Rules a colleague can follow')
 
     expect(wrapper.text()).toContain('Decision Tree')
     const use = wrapper.find('button.vmlb-guide-use')
@@ -105,12 +118,13 @@ describe('ModelQuestionTree', () => {
 
   it('does not apply the advice again when only its basis changes', async () => {
     // A second select would reset settings the user has already edited.
-    const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification', autoApply: true } })
+    const wrapper = mount(ModelQuestionTree, { props: { taskType: 'classification', autoApply: true, rowCount: 400 } })
     await answer(wrapper, 'The best results, even if training takes much longer')
     expect(wrapper.emitted('select')).toHaveLength(1)
     const before = wrapper.find('.vmlb-guide-rec-basis').text()
 
-    await wrapper.setProps({ rowCount: 5000, labelCounts: { Granted: 50, Refused: 50 } })
+    // Still too few for LegalBERT, so the same Model and settings; only the count in the basis changes.
+    await wrapper.setProps({ rowCount: 300, labelCounts: { Granted: 50, Refused: 50 } })
     expect(wrapper.find('.vmlb-guide-rec-basis').text()).not.toBe(before)
     expect(wrapper.emitted('select')).toHaveLength(1)
   })

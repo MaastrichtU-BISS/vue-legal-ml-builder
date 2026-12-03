@@ -80,7 +80,7 @@ describe('ModelCreateWizard', () => {
 
     await others[0].trigger('keydown', { key: ' ' })
     expect(others[0].classes()).toContain('vmlb-selected')
-    // Enter on the card's own details button opens the details, it does not select.
+    // Enter on the card's own details button is the button's, it does not select the card.
     const next = wrapper.findAll('.vmlb-model-card:not(.vmlb-selected)')[0]
     await next.find('.vmlb-link-btn').trigger('keydown', { key: 'Enter' })
     expect(next.classes()).not.toContain('vmlb-selected')
