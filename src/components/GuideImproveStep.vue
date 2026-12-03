@@ -54,7 +54,7 @@ function save() {
   <div class="vmlb-guide-improve">
     <p class="vmlb-guide-text">
       {{ checkedCount(agreement) }}. You agreed with the AI on {{ agreement.agreed }} of them
-      ({{ percent(agreement.rate ?? 0) }}). You need to agree with it at least {{ percent(agreement.threshold) }} of the time before it can label the rest.
+      ({{ percent(agreement.rate ?? 0) }}). You need to agree with it at least {{ Math.round(agreement.threshold * 1000) / 10 }}% of the time before it can label the rest.
       Clearer descriptions of your labels usually help.
     </p>
 

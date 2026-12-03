@@ -19,8 +19,6 @@ const props = defineProps<{
   busy: boolean
   /** Why the last request failed, when the AI provider limited it: its own words. */
   failure?: string | null
-  /** Text instances still to label; null when unknown. */
-  pending?: number | null
 }>()
 const emit = defineEmits<{
   (e: 'accept', suggestion: LlmSuggestion): void
@@ -30,7 +28,7 @@ const emit = defineEmits<{
 }>()
 
 const others = computed(() => (props.suggestion ? props.labels.filter((label) => label !== props.suggestion!.label) : []))
-const count = computed(() => agreementLine(props.agreement, props.pending ?? null))
+const count = computed(() => agreementLine(props.agreement))
 const showsCard = computed(() => props.view === 'ready' && !!props.suggestion)
 /** The ready card's rows, held invisibly behind every other state. The
  * longest label stands in for the suggested one, so a long suggestion's

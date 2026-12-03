@@ -1537,7 +1537,7 @@ describe('step 4, Try it', () => {
 
   it('counts the checks still needed from the server’s settings, in a polite live region', async () => {
     const { wrapper } = await onTry()
-    expect(liveCount(wrapper).text()).toBe('0 of 30 checked. Only 28 text instances are left, fewer than the check needs, so label them yourself one at a time.')
+    expect(liveCount(wrapper).text()).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
     wrapper.unmount()
 
     localStorage.setItem('vmlb-guide-hidden:ds-1', '0')
@@ -1742,7 +1742,7 @@ describe('step 4, Try it (PR #19 review)', () => {
 
     expect(liveRegions(wrapper)).toHaveLength(1)
     expect(liveRegions(wrapper)[0].element).toBe(region)
-    expect(region.textContent!.trim()).toBe('0 of 30 checked. Only 28 text instances are left, fewer than the check needs, so label them yourself one at a time.')
+    expect(region.textContent!.trim()).toBe('0 of 30 checked. 30 more to check before it can label the rest.')
     wrapper.unmount()
   })
 

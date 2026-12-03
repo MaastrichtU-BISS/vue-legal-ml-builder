@@ -3,7 +3,6 @@
 // what the server reports, never stored.
 
 import type { Id, LlmAgreement, LlmSuggestion } from '../types'
-import { count } from './annotationState'
 
 export type GuideStepKey = 'labels' | 'connect' | 'show' | 'try' | 'rest' | 'ready'
 
@@ -116,7 +115,7 @@ export function agreementLow(agreement: LlmAgreement | null): boolean {
 /** Try it's running count, in the server's own sample size and threshold:
  * how many are checked out of the sample, how many the student agreed with,
  * and what is left. Without the server's check there are no numbers to give. */
-export function agreementLine(agreement: LlmAgreement | null, pending: number | null = null): string {
+export function agreementLine(agreement: LlmAgreement | null): string {
   if (!agreement) return 'Each answer counts toward the check.'
   const { checked, agreed, min_sample: minSample } = agreement
   const progress = `${checkedCount(agreement)}.`
@@ -124,12 +123,6 @@ export function agreementLine(agreement: LlmAgreement | null, pending: number | 
     ? (agreed ? ' You agreed with the AI on it.' : ' You picked a different label from the AI.')
     : checked ? ` You agreed with the AI on ${agreed} of them.` : ''
   const left = Math.max(minSample - checked, 0)
-  // Fewer text instances are left than the check still needs: it can't be
-  // finished, so say so instead of asking for checks that can't come.
-  if (left > 0 && pending !== null && pending < left) {
-    const what = pending === 1 ? 'it' : 'them'
-    return `${progress}${agreedLine} Only ${count(pending, 'text instance')} ${pending === 1 ? 'is' : 'are'} left, fewer than the check needs, so label ${what} yourself one at a time.`
-  }
   if (left > 0) return `${progress}${agreedLine} ${left} more to check before it can label the rest.`
   const threshold = Math.round(agreement.threshold * 100)
   return `${progress}${agreedLine} You need to agree with it at least ${threshold}% of the time before it can label the rest.`

@@ -579,7 +579,7 @@ const liveCount = computed(() => {
 const liveLine = computed(() => {
   if (showing.value !== 'ready') return ''
   if (step.value === 'show') return `${targets.value.total} of ${SHOW_TOTAL} examples labelled.`
-  if (trying.value) return agreementLine(check.value, pending.value)
+  if (trying.value) return agreementLine(check.value)
   if (step.value === 'rest') {
     const job = llm.job.value
     if (job?.status === 'queued' || job?.status === 'running') return jobLine.value
@@ -1348,7 +1348,6 @@ watch([stepView, showing], async ([next, state]) => {
       :suggestion="trySuggestion"
       :failure="tryFailure"
       :agreement="check"
-      :pending="pending"
       :busy="!!busy"
       @accept="answer($event.id)"
       @correct="answer($event.suggestion.id, $event.label)"
